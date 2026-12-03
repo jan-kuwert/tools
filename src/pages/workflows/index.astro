@@ -4,22 +4,21 @@ import Icon from '../../components/Icon.astro';
 import WorkflowBuilder from '../../components/WorkflowBuilder.astro';
 import Base from '../../layouts/Base.astro';
 ---
-<Base title="Workflows · Tools" description="Build a reusable recipe and apply the same edits to a batch of images or PDFs." wide>
+<Base title="Workflows · Tools" description="Build a reusable workflow to process files individually or together as a batch." wide>
   <header class="workflow-bar">
     <AppBar part="switch" current="workflows" />
     <AppBar part="actions" />
   </header>
   <div class="workspace">
-    <div class="eyebrow"><Icon name="device" /> On your device</div>
     <h1>Batch workflows</h1>
-    <p class="intro">Choose the edits once, then apply them to every file. Your originals stay untouched.</p>
+    <p class="intro">Choose your starting format, then add steps to process files individually or together. Your originals stay untouched.</p>
     <WorkflowBuilder />
     <section class="panel batch" aria-labelledby="batch-title">
       <h2 id="batch-title">Run on files</h2>
       <label class="drop" id="batch-drop">
-        <input type="file" data-input multiple accept="image/jpeg,image/png,image/webp,image/svg+xml,application/pdf" aria-label="Choose batch files" />
+        <input type="file" data-input multiple aria-label="Choose batch files" aria-describedby="batch-input-hint" />
         <span class="drop-title">Add files or drop them here</span>
-        <span class="drop-hint">JPEG, PNG, WebP, SVG or PDF · one result per file</span>
+        <span class="drop-hint" id="batch-input-hint">Choose files that match your starting format.</span>
       </label>
       <details id="selection" hidden><summary></summary><p class="muted">These files stay selected for another run. Clear files to start a new batch.</p><ul></ul></details>
       <div class="actions">
@@ -40,7 +39,6 @@ import Base from '../../layouts/Base.astro';
   :global(main.wide:has(.workflow-bar)) { width: 100%; padding: 0; }
   .workflow-bar { display: flex; padding: .5rem .85rem; background: var(--app-bar); border-bottom: 1px solid var(--border); }
   .workspace { width: min(52rem, calc(100% - 2rem)); margin: clamp(1.5rem, 5vw, 3.5rem) auto 4rem; }
-  .eyebrow { display: flex; align-items: center; gap: .4rem; font-size: .82rem; font-weight: 650; color: var(--local); margin-bottom: .6rem; }
   .intro { margin: 0 0 1.5rem; color: var(--muted); }
   .batch { margin-top: 1rem; }
   #selection { margin-top: 1rem; }

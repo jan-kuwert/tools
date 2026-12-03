@@ -10,7 +10,7 @@ Fast, privacy-first file tools. Static Astro site (Netlify) plus one small Cloud
 | Audio | Convert & trim: waveform, keep/remove selection, fades → MP3/WAV/OGG | Browser |
 | Audio | Export to M4A (AAC)/FLAC/Opus/MP3 with tags and cover art (ffmpeg) | Cloud (EU), optional |
 | Files | Explorer for files and folders, bulk rename, ZIP/7z/gzip create and extract | Browser |
-| Workflows | Build, save and share ordered image/PDF recipes; run them on a batch and download individual results or a ZIP | Browser |
+| Workflows | Chain tools from every module, starting with a category or a specific file format. Save workflows locally or transfer them as JSON. Steps can process each file, combine a batch or produce several files. | Browser; cloud steps ask before each upload |
 | Text | Editor with tabs and split view, JSON format/minify, JavaScript minify, compare, Markdown preview | Browser |
 | GPX | Merge, trim, cut, split, clean up (pauses, spikes, privacy zones, simplify) and edit tracks point by point; keeps watch data (heart rate, cadence) | Browser |
 | Colors | Theme creator: light and dark side by side (previews, split swatches, contrast table with a column per mode); each color has its own picker in one resizable right sidebar that collapses to swatches; the picker is shaded by contrast zones (below 3:1, large text only, lines at 3/4.5/7:1) against a chosen color, with live WCAG 2.2 values for both modes (AA, AA large, AAA, AAA large, non-text 3:1); values in HEX, RGB or HSL with one field per channel, screen eyedropper; the app view itself is drawn in the theme being edited; editable CSS field (applied only on "Apply CSS"); import a CSS file's color custom properties (`light-dark()`, dark selectors, `prefers-color-scheme: dark`); export as CSS | Browser |
@@ -51,7 +51,7 @@ Backend: see [backend/README.md](backend/README.md).
 
 - Local tools never upload. Heavy libraries load only on the page that uses them.
 - Cloud tools ask before every upload; consent is never remembered.
-- Preferences and explicitly saved workflow recipes are stored locally. Input files and batch results are not persisted.
+- Preferences and explicitly saved workflows are stored locally. Input files and batch results are not persisted.
 - Inputs are validated by content (magic bytes), not by extension.
 
 ## Open decisions

@@ -29,7 +29,7 @@ import { categories, href, tools } from '../tools';
       {categories.map((c) => (
         <tbody style={`--cat: var(--c-${c.id})`}>
           <tr class="cat-row"><th colspan="2" scope="rowgroup"><Icon name={c.id} />{c.label}</th></tr>
-          {tools.filter((t) => t.category === c.id).map((t) => <tr><td>{t.title}</td><td><ModeBadge mode={t.mode} label /></td></tr>)}
+          {tools.filter((t) => t.category === c.id).map((t) => <tr><td>{t.title}</td><td>{t.slug === 'workflows' ? 'Depends on the steps. Cloud steps are marked and ask before uploading.' : <ModeBadge mode={t.mode} label />}</td></tr>)}
         </tbody>
       ))}
     </table>
@@ -38,7 +38,7 @@ import { categories, href, tools } from '../tools';
     <p>The GPX map has no background map unless you choose one. If you pick <em>Map</em> or <em>Satellite</em>, map images are loaded from OpenStreetMap or Esri. Those servers then see which area you are viewing and your IP address, as with any website that shows a map. Your GPX file itself is never sent.</p>
 
     <h2>Stored on your device</h2>
-    <p>Your preferences are kept in browser local storage and can be reset on the <a href="../settings/">settings page</a>. Recipes you save in <a href={href('workflows')}>Workflows</a> are also kept in this browser; you can delete them in the builder. Recipes contain settings, not the files you process. No cookies, no tracking.</p>
+    <p>Your preferences are kept in browser local storage and can be reset on the <a href="../settings/">settings page</a>. Saved <a href={href('workflows')}>workflows</a> are also kept in this browser; you can delete them in the builder. They contain step settings, not the files you process. No cookies, no tracking.</p>
   </div>
 </Base>
 

@@ -26,7 +26,8 @@ export default async function checkWorkflow() {
   width.dispatchEvent(new Event('input'));
   add('rotate');
   add('toPdf');
-  assert([...q('[data-next]').options].map(o => o.value).join() === 'rotatePdf', 'Next actions should follow the PDF output');
+  const choices = [...q('[data-next]').options].map(o => o.value);
+  assert(choices.includes('rotatePdf') && choices.includes('splitPdf') && !choices.includes('resize'), 'Next actions should follow the PDF output');
   add('rotatePdf');
   assert(!q('[data-dependency]:not([hidden])').hidden, 'Locked conversion should explain its dependency');
   choose('[data-json]', [new File(['{'], 'bad.json')]);

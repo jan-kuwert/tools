@@ -29,14 +29,14 @@ export const categories: { id: Category; label: string; blurb: string; app: stri
   { id: 'text', label: 'Text', blurb: 'Edit, format, minify and compare JSON, JavaScript and Markdown.', app: 'text' },
   { id: 'gpx', label: 'GPX', blurb: 'Merge, trim, clean up and edit GPS tracks from runs, rides and watches.', app: 'gpx' },
   { id: 'colors', label: 'Colors', blurb: 'Pick colors, build a light and dark theme and check contrast against WCAG.', app: 'colors' },
-  { id: 'workflows', label: 'Workflows', blurb: 'Build a recipe once and apply the same edits to a batch of files.', app: 'workflows' },
+  { id: 'workflows', label: 'Workflows', blurb: 'Connect tools and repeat the same edits on a batch of files.', app: 'workflows' },
 ];
 
 export const tools: Tool[] = [
   {
     slug: 'workflows', category: 'workflows', title: 'Batch workflow builder', short: 'Workflow builder',
-    summary: 'Chain image and PDF actions, then save or share the recipe as JSON.', mode: 'local',
-    limits: 'JPEG, PNG, WebP, SVG or unencrypted PDF',
+    summary: 'Chain steps from across the tools, then save or share your workflow as JSON.', mode: 'local',
+    limits: 'Supported types and limits depend on the steps you choose.',
   },
   {
     slug: 'images/editor',
