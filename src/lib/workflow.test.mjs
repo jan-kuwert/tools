@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compatible, parseRecipe } from './workflow.ts';
+import { actions, compatible, inputGroups, outputType, parseRecipe } from './workflow.ts';
+import { tools } from '../tools.ts';
+import { executeWorkflow } from './workflow/execute.ts';
 
 const example = { version: 1, name: 'Photo scans', input: 'image', steps: [
   { action: 'resize', value: 1200 }, { action: 'convert', value: 'PNG' },
@@ -9,8 +11,50 @@ const example = { version: 1, name: 'Photo scans', input: 'image', steps: [
 
 test('portable recipe round-trips with its parameters and step order', () => {
   assert.deepEqual(parseRecipe(JSON.parse(JSON.stringify(example))), example);
-  assert.deepEqual(compatible('pdf'), ['rotatePdf']);
+  assert.ok(compatible('pdf').includes('rotatePdf'));
   assert.ok(!compatible('image').includes('rotatePdf'));
+});
+
+test('every hub tool has a reachable workflow action, including both cloud tools', () => {
+  const expected = tools.filter(t => t.category !== 'workflows');
+  const types = inputGroups.flatMap(g => [g.value, ...g.formats.map(f => f.value)]);
+  const reachable = new Set(types.flatMap(compatible).map(id => actions[id].tool));
+  assert.deepEqual(expected.filter(t => !reachable.has(t.slug)).map(t => t.slug), []);
+  assert.deepEqual(expected.filter(t => t.mode === 'cloud').map(t => t.slug).sort(),
+    Object.values(actions).filter(a => a.cloud).map(a => a.tool).sort());
+});
+
+test('specific formats, preserving steps and a narrowed extraction can be chained', () => {
+  assert.equal(outputType('svg', { action: 'resize', value: 128 }), 'png');
+  assert.equal(outputType('jpeg', { action: 'flip', value: 'Horizontal' }), 'jpeg');
+  assert.equal(outputType('audio', { action: 'audioConvert', value: 'MP3' }), 'mp3');
+  assert.ok(compatible('image').includes('removeBackground'));
+  assert.ok(compatible('svg').includes('rasterizeSvg') && !compatible('jpeg').includes('rasterizeSvg'));
+  const workflow = { ...example, input: 'zip', steps: [{ action: 'extract' },
+    { action: 'checkType', value: 'Images' }, { action: 'flip', value: 'Vertical' }] };
+  assert.deepEqual(parseRecipe(workflow), workflow);
+  assert.throws(() => parseRecipe({ ...workflow, steps: workflow.steps.slice(1) }), /Step 1/);
+});
+
+test('chain fans out, processes compatible outputs, then collects them in order', async () => {
+  const actionCalls = [], successes = [], failures = [];
+  const file = (name, type) => new File(['x'], name, { type });
+  const workflow = { ...example, input: 'zip', steps: [
+    { action: 'extract' }, { action: 'checkType', value: 'Images' },
+    { action: 'flip', value: 'Horizontal' }, { action: 'imagesToPdf' }, { action: 'rotatePdf' },
+  ] };
+  const apply = async (files, step) => {
+    actionCalls.push([step.action, files.map(f => f.name)]);
+    if (step.action === 'extract') return [file('a', 'jpeg'), file('b', 'txt'), file('c', 'png')];
+    if (step.action === 'imagesToPdf') return [file('combined.pdf', 'pdf')];
+    return files;
+  };
+  await executeWorkflow([file('photos.zip', 'zip')], workflow, new AbortController().signal,
+    { progress() {}, failure: (_source, e) => failures.push(e), success: f => successes.push(f.name) }, async f => f.type, apply);
+  assert.deepEqual(actionCalls.filter(([id]) => id === 'imagesToPdf'), [['imagesToPdf', ['a', 'c']]]);
+  assert.deepEqual(successes, ['combined.pdf']);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /Step 2.*b/);
 });
 
 test('every edge in the chain is checked, including the first', () => {

@@ -1,23 +1,38 @@
-/** Portable, data-only recipe format. This catalog drives both the builder and the runner. */
-export type Kind = 'image' | 'pdf';
-interface Action {
-  label: string;
-  input: Kind;
-  output: Kind;
-  field?: { label: string; options?: readonly string[]; min?: number; max?: number; initial: string | number };
-}
-const catalog = {
-  resize: { label: 'Resize to width', input: 'image', output: 'image', field: { label: 'Width (px)', min: 1, max: 8192, initial: 1200 } },
-  rotate: { label: 'Rotate image 90° clockwise', input: 'image', output: 'image' },
-  convert: { label: 'Convert image format', input: 'image', output: 'image', field: { label: 'Format', options: ['JPEG', 'PNG', 'WebP'], initial: 'JPEG' } },
-  toPdf: { label: 'Make a one-page PDF', input: 'image', output: 'pdf' },
-  rotatePdf: { label: 'Rotate PDF pages 90° clockwise', input: 'pdf', output: 'pdf' },
-} satisfies Record<string, Action>;
-export type ActionId = keyof typeof catalog;
-export const actions: Record<ActionId, Action> = catalog;
-export interface Step { action: ActionId; value?: string | number }
+import { mediaCatalog } from './workflow/media-catalog.ts';
+import { audioCatalog } from './workflow/audio-catalog.ts';
+import { docsCatalog } from './workflow/docs-catalog.ts';
+import { filesCatalog } from './workflow/files-catalog.ts';
+import { accepts, inputGroups, knownType, typeLabel } from './workflow/formats.ts';
+import type { Action, Step } from './workflow/types.ts';
+export { typeLabel, inputGroups } from './workflow/formats.ts';
+export type { Action, Step };
+export type Kind = string;
+export type ActionId = string;
+// After extraction, the file type isn't known until runtime. A type check lets users
+// narrow a mixed batch before applying a format-specific tool without relabelling bytes.
+const checks = inputGroups.flatMap(g => [g.value, ...g.formats.map(f => f.value)]).filter(t => t !== 'any');
+const checkLabels = new Map([...new Set(checks)].map(t => [typeLabel(t), t]));
+export const actions: Record<string, Action> = {
+  ...mediaCatalog, ...audioCatalog, ...docsCatalog, ...filesCatalog,
+  checkType: {
+    label: 'Check file type', module: 'files', tool: 'files', input: 'any', output: 'any',
+    field: { label: 'Required file type', options: [...checkLabels.keys()], initial: typeLabel('image'),
+      hint: 'Only matching files continue. Useful after extracting an archive; other files are reported as mismatches.' },
+  },
+};
 export interface Recipe { version: 1; name: string; input: Kind; steps: Step[] }
-export const compatible = (kind: Kind): ActionId[] => (Object.keys(actions) as ActionId[]).filter(id => actions[id].input === kind);
+const canUse = (id: string, type: string) => id === 'checkType' ? type === 'any' : accepts(actions[id].input, type);
+export const compatible = (kind: Kind): ActionId[] => Object.keys(actions).filter(id => canUse(id, kind));
+
+export function outputType(input: string, step: Step): string {
+  const { output } = actions[step.action];
+  if (step.action === 'checkType') return checkLabels.get(String(step.value)) ?? 'any';
+  if (output === 'same') return input;
+  if (['convert', 'audioConvert', 'audioCloud'].includes(step.action)) return String(step.value).toLowerCase();
+  // Raster operations keep the encoding, except that editing an SVG produces a PNG.
+  if (output === 'image' && accepts('image', input)) return input === 'svg' ? 'png' : input;
+  return output;
+}
 
 function record(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -27,7 +42,7 @@ function record(v: unknown): v is Record<string, unknown> {
 export function parseRecipe(v: unknown): Recipe {
   if (!record(v) || v.version !== 1) throw new Error('Expected a version 1 workflow.');
   if (typeof v.name !== 'string' || !v.name.trim() || v.name.trim().length > 100) throw new Error('Give the workflow a name (1–100 characters).');
-  if (v.input !== 'image' && v.input !== 'pdf') throw new Error('Choose an image or PDF as the starting type.');
+  if (typeof v.input !== 'string' || !knownType(v.input)) throw new Error('Choose a supported starting file type.');
   if (!Array.isArray(v.steps) || !v.steps.length || v.steps.length > 100) throw new Error('A workflow needs between 1 and 100 steps.');
   let kind: Kind = v.input;
   const steps = v.steps.map((raw, i): Step => {
@@ -35,19 +50,22 @@ export function parseRecipe(v: unknown): Recipe {
     if (!record(raw) || typeof raw.action !== 'string' || !Object.hasOwn(actions, raw.action)) throw fail('unknown action.');
     const action = raw.action as ActionId;
     const spec = actions[action];
-    if (spec.input !== kind) throw fail(`${spec.label} needs ${spec.input} input, but receives ${kind}.`);
-    kind = spec.output;
+    if (!canUse(action, kind)) throw fail(`${spec.label} cannot use ${typeLabel(kind)} input.`);
     const { field } = spec;
     if (!field) {
       if (raw.value !== undefined) throw fail('this action takes no value.');
+      kind = outputType(kind, { action });
       return { action };
     }
     const value = raw.value;
     if (field.options) {
       if (typeof value !== 'string' || !field.options.includes(value)) throw fail(`choose ${field.options.join(', ')}.`);
+    } else if (typeof field.initial === 'string') {
+      if (typeof value !== 'string' || !value.trim() || value.length > 4096) throw fail(`enter ${field.label} (up to 4096 characters).`);
     } else if (typeof value !== 'number' || !Number.isInteger(value) || value < field.min! || value > field.max!) {
       throw fail(`${field.label} must be a whole number between ${field.min} and ${field.max}.`);
     }
+    kind = outputType(kind, { action, value });
     return { action, value };
   });
   return { version: 1, name: v.name.trim(), input: v.input, steps };

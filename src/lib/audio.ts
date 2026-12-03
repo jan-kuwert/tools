@@ -214,7 +214,7 @@ export async function decodeAudio(file: Blob, sampleRate: number): Promise<Float
   try {
     buf = await ctx.decodeAudioData(await file.arrayBuffer());
   } catch {
-    throw new UserError("Your browser can't decode this file. Try Chrome or Safari for M4A/AAC.");
+    throw new UserError('This audio could not be decoded. It may be damaged or use a codec this browser does not support.');
   }
   if (buf.duration > MAX_SECONDS) throw new UserError(TOO_LONG);
   if (buf.numberOfChannels > 2) {

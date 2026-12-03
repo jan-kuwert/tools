@@ -2,7 +2,7 @@ import { archiveFiles, createZip } from './archive';
 import { downloadBlob, el, saveBarFor } from './tool';
 import { actions, type Recipe } from './workflow';
 import { setupBuilder } from './workflow-builder';
-import { runFile } from './workflow-runner';
+import { runBatch } from './workflow-runner';
 
 export function initWorkflowApp() {
   const builder = setupBuilder();
@@ -61,22 +61,25 @@ export function initWorkflowApp() {
     sync();
     let failures = 0;
     try {
-      for (const [i, file] of selected.entries()) {
-        if (signal.aborted) break;
-        let row: HTMLElement;
-        try {
-          const out = await runFile(file, recipe, signal, step => {
-            status.textContent = `File ${i + 1} of ${selected.length}: ${file.name} · ${actions[recipe.steps[step].action].label}`;
-          });
-          signal.throwIfAborted();
+      await runBatch(selected, recipe, signal, {
+        progress(name, index, step, count) {
+          status.textContent = `${index + 1}/${count} · ${name} · ${actions[recipe.steps[step].action].label}`;
+        },
+        success(out, source) {
           outputs.push(out);
-          row = el('li', { className: 'result' }, el('span', { className: 'result-body', textContent: `${file.name} → ${out.name}` }), saveBarFor(out, out.name).el);
-        } catch (e) {
-          if (signal.aborted) break;
+          list.append(el('li', { className: 'result' }, el('span', { className: 'result-body', textContent: `${source} → ${out.name}` }), saveBarFor(out, out.name).el));
+          results.hidden = false;
+        },
+        failure(source, message) {
           failures++;
-          row = el('li', { className: 'result', textContent: `${file.name} — ${(e as Error).message}` });
-        }
-        list.append(row);
+          list.append(el('li', { className: 'result', textContent: `${source} — ${message}` }));
+          results.hidden = false;
+        },
+      });
+    } catch (e) {
+      if (!signal.aborted) {
+        failures++;
+        list.append(el('li', { className: 'result', textContent: String(e) }));
         results.hidden = false;
       }
     } finally {
