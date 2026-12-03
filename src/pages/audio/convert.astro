@@ -612,7 +612,7 @@ const ghost = Array.from({ length: 180 }, (_, i) => {
   import oggWasm from 'wasm-media-encoders/wasm/ogg?url';
   import { API_URL, uploadForResult } from '../../lib/api';
   import { applyEdit, decodeAudio, encodeLossy, encodeWav, growthReason, MAX_SECONDS, planOutput, probeAudio, sourceKbps, TOO_LONG, type AudioInfo, type Edit, type Format, type Plan } from '../../lib/audio';
-  import { confirmUpload, el, formatBytes, publishOutput, setDial, throwIfAborted, UserError } from '../../lib/tool';
+  import { confirmUpload, el, formatBytes, saveBarFor, setDial, throwIfAborted, UserError } from '../../lib/tool';
   import { createWaveform, detectSilence, formatTime, type Silence } from '../../lib/waveform';
 
   interface Result {
@@ -920,7 +920,6 @@ const ghost = Array.from({ length: 180 }, (_, i) => {
     clearResults();
     trayList.replaceChildren(
       ...items.map((r) => {
-        publishOutput(r.blob, r.name);
         const url = URL.createObjectURL(r.blob);
         urls.push(url);
         const pct = Math.round((r.blob.size / r.inputSize - 1) * 100);
@@ -930,12 +929,12 @@ const ghost = Array.from({ length: 180 }, (_, i) => {
           { className: 'tray-item' },
           el('div', {}, el('p', { className: 'tray-name', textContent: r.name }), el('p', { className: 'tray-meta', textContent: `${formatBytes(r.blob.size)} · ${delta}` }), el('p', { className: 'tray-note', textContent: r.note })),
           el('audio', { src: url, controls: true, preload: 'metadata', ariaLabel: `Preview ${r.name}` }),
-          el('a', { className: 'key key-dark', href: url, download: r.name, ariaLabel: `Download ${r.name}` }, icon('download'), 'Download'),
+          saveBarFor(r.blob, r.name).el,
         );
       }),
     );
     tray.hidden = false;
-    trayList.querySelector<HTMLElement>('a')?.focus();
+    trayList.querySelector<HTMLElement>('.save-bar .btn-primary')?.focus();
   }
 
   async function convertAll(signal: AbortSignal, progress: (text: string, fraction: number) => void): Promise<Result[]> {

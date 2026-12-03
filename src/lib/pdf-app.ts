@@ -9,7 +9,7 @@ import type * as PdfJs from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFWorker } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import qpdfWasmUrl from '@neslinesli93/qpdf-wasm/dist/qpdf.wasm?url';
-import { downloadBlob, el, formatBytes, publishOutput, setDial, sniff, throwIfAborted, tick, UserError, type Result } from './tool';
+import { downloadBlob, el, formatBytes, saveBarFor, setDial, sniff, throwIfAborted, tick, UserError, type Result } from './tool';
 import { loadPdf, parseRanges, pdfBlob } from './pdf';
 import { resizable } from './resize';
 
@@ -1653,7 +1653,6 @@ export function initPdfApp(): void {
     resultList.replaceChildren(
       ...results.map((r) => {
         const url = URL.createObjectURL(r.blob);
-        publishOutput(r.blob, r.name);
         urls.push(url);
         let delta = '';
         if (r.inputSize) {
@@ -1668,9 +1667,7 @@ export function initPdfApp(): void {
           open.addEventListener('click', () => void addFiles([new File([r.blob], r.name, { type: 'application/pdf' })]));
           actions.append(open);
         }
-        const link = el('a', { className: 'btn btn-primary', href: url, download: r.name, ariaLabel: `Download ${r.name}` });
-        link.append(icon('download'), 'Download');
-        actions.append(link);
+        actions.append(saveBarFor(r.blob, r.name).el);
         return el('li', {}, el('div', { className: 'pa-res-body' }, el('p', { className: 'pa-res-name', textContent: r.name }), meta, ...(r.note ? [el('p', { className: 'pa-res-note', textContent: r.note })] : [])), actions);
       }),
     );

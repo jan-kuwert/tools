@@ -89,7 +89,7 @@ export default async function checkImages() {
     else click.call(this);
   };
   try {
-    q('[data-download]').click();
+    q('.save-bar .btn-primary').click();
     await wait(() => captured);
     const bitmap = await createImageBitmap(await captured);
     const canvas = document.createElement('canvas');
@@ -105,7 +105,7 @@ export default async function checkImages() {
   } finally {
     HTMLAnchorElement.prototype.click = click;
   }
-  await wait(() => !q('[data-download]').disabled);
+  await wait(() => !q('.save-bar .btn-primary').disabled);
   assert(q('[data-remove-bg]').getAttribute('aria-label') === 'Remove background', 'Background removal needs an operation name even when its visible label is hidden');
   window.dispatchEvent(new CustomEvent('tools:mode', { detail: 'svg' }));
   assert(q('[name="format"]').value === 'image/png', 'In-place SVG mode must update output format');

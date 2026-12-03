@@ -20,7 +20,7 @@ import {
 import { readExif } from './metadata';
 import { loadPrefs } from './prefs';
 import { resizable } from './resize';
-import { confirmUpload, downloadBlob, el, formatBytes, setDial, UserError } from './tool';
+import { confirmUpload, createSaveBar, downloadBlob, el, formatBytes, setDial, UserError, type SaveBar } from './tool';
 
 export const RATIOS = ['original', 'free', '1:1', '4:5', '3:4', '2:3', '9:16', '16:9', '4:3', '3:2', '21:9', 'custom'] as const;
 /** Pixel sizes apply to the long side. */
@@ -144,7 +144,7 @@ function bind(root: HTMLElement) {
     upscaleWarn: q('[data-upscale-warn]'),
     dims: q('[data-dims]'),
     estimate: q('[data-estimate]'),
-    download: q<HTMLButtonElement>('[data-download]'),
+    save: q('[data-save]'),
     downloadAll: q<HTMLButtonElement>('[data-download-all]'),
     status: [...root.querySelectorAll<HTMLElement>('[data-status]')],
     meta: q<HTMLDialogElement>('[data-meta]'),
@@ -412,11 +412,10 @@ function renderOutput(it: Item, src: Source, [FW, FH]: [number, number], bg?: st
   return out;
 }
 
-async function exportBlob(it: Item): Promise<{ blob: Blob; note?: string }> {
+async function exportBlob(it: Item, type: ImageType = format()): Promise<{ blob: Blob; note?: string }> {
   const p = problem(it);
   if (p) throw new UserError(p);
   const canvas = renderOutput(it, await fullOf(it, rasterScale(it)), outSize(it), background());
-  const type = format();
   const blob = await encodeCanvas(canvas, type, type === 'image/png' ? undefined : quality());
   return field('strip').checked ? { blob } : keepMetadata(it.origin, blob, it.exif);
 }
@@ -981,7 +980,8 @@ function readouts() {
   ui.redo.disabled = busy || !it?.redo.length;
   ui.removeBg.disabled = !has || busy || !API_URL;
   ui.arrange.disabled = busy || (items.length < 2 && !arranging);
-  ui.download.disabled = ui.downloadAll.disabled = true;
+  save.setDisabled(true);
+  ui.downloadAll.disabled = true;
   if (arranging) return arrangeReadouts();
   ui.canvas.ariaLabel = 'Image preview';
   ui.name.textContent = !it ? '' : items.length > 1 ? `${it.origin.name} (${cur + 1} of ${items.length})` : it.origin.name;
@@ -1016,7 +1016,10 @@ function readouts() {
     : cropMode()
       ? `Crop ${w} × ${h} px from ${x}, ${y} of ${W} × ${H} · scaled to ${pct}`
       : `Image ${W} × ${H} px at ${-x}, ${-y} in a ${w} × ${h} frame · scaled to ${pct}`;
-  ui.download.disabled = ui.downloadAll.disabled = busy || !!err;
+  save.setName(outName(it), it !== named);
+  named = it;
+  save.setDisabled(busy || !!err);
+  ui.downloadAll.disabled = busy || !!err;
 }
 
 /** Show/hide and refill controls. `editing` is the field being typed in; it is left alone. */
@@ -1280,6 +1283,10 @@ async function addFiles(files: File[]) {
   if (afterLoad?.()) afterLoad = undefined;
 }
 
+let save: SaveBar;
+/** Item whose name the save bar shows; a different item resets a name the user typed. */
+let named: Item | undefined;
+
 async function run(task: () => Promise<void>) {
   if (busy) return;
   busy = true;
@@ -1443,15 +1450,27 @@ export function initImageEditor(): void {
     step(!e.shiftKey);
   });
 
-  ui.download.addEventListener('click', () =>
-    run(async () => {
-      const it = items[cur];
-      setStatus('Preparing download…', 'working');
-      const { blob, note } = await exportBlob(it);
-      downloadBlob(blob, outName(it));
-      setStatus(`Saved ${outName(it)}.${note ? ` ${note}` : ''}`, 'done');
-    }),
-  );
+  let note: string | undefined;
+  save = createSaveBar({
+    name: 'image.webp',
+    typeSelect: field('format') as unknown as HTMLSelectElement,
+    types: (Object.keys(EXT) as ImageType[]).map((t) => ({ value: t, ext: EXT[t], label: '' })),
+    copy: 'image',
+    getBlob: async (type) => {
+      setStatus('Preparing image…', 'working');
+      const out = await exportBlob(items[cur], type as ImageType);
+      note = out.note;
+      return out.blob;
+    },
+    copyBlob: async () => {
+      setStatus('Preparing image…', 'working');
+      note = undefined;
+      return (await exportBlob(items[cur], 'image/png')).blob;
+    },
+    wrap: run,
+    onDone: (text) => setStatus(`${text}${note ? ` ${note}` : ''}`, 'done'),
+  });
+  ui.save.append(save.el);
   ui.downloadAll.addEventListener('click', () =>
     run(async () => {
       const entries: Zippable = {};

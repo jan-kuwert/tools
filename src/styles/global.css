@@ -232,6 +232,7 @@ textarea { font-family: var(--mono); font-size: 0.88rem; width: 100%; min-height
 .result-note { font-size: 0.85rem; color: var(--muted); }
 .result-preview { max-width: 100%; max-height: 320px; border-radius: 8px; flex-basis: 100%; object-fit: contain; }
 .result-audio { flex-basis: 100%; }
+.result .save-bar { flex: 1 1 18rem; }
 .checker {
   background: repeating-conic-gradient(light-dark(#e8e8e8, #2a2a2a) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
 }
@@ -285,3 +286,14 @@ dialog form { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top:
 .pane-resizer:focus-visible { outline: none; }
 .pane-resizing, .pane-resizing * { cursor: col-resize !important; user-select: none !important; }
 .pane-resizing iframe { pointer-events: none; }
+
+/* Shared save bar (src/lib/save.ts): name + type, then Copy and Download side by side at the same height */
+.save-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; min-width: 0; }
+.save-fields { display: flex; gap: 0.5rem; }
+.save-fields input[type='text'] { flex: 1; width: 0; min-width: 0; }
+.save-fields select { flex: none; }
+.save-actions { display: flex; align-items: stretch; gap: 0.5rem; }
+.save-actions .btn-primary { flex: 1; }
+.save-status { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.save-status:empty { display: none; }
+.save-status.error { color: var(--cloud); }

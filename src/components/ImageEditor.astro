@@ -230,8 +230,7 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
           <dt>Output</dt><dd data-dims>–</dd>
           <dt>File size</dt><dd data-estimate>–</dd>
         </dl>
-        <div class="ie-split">
-          <button class="btn btn-primary" type="button" data-download><Icon name="arrow-down" />Download</button>
+        <div data-save>
           <select name="format" aria-label="File type">
             <option value="image/jpeg">JPEG</option>
             <option value="image/png">PNG</option>
@@ -437,9 +436,7 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
   .ie-out dt { color: var(--muted); }
   .ie-out dd { margin: 0; text-align: right; font-weight: 600; }
   .ie-actions { display: grid; gap: 0.55rem; position: sticky; bottom: 0; margin: 0 -1rem -1rem; padding: 0.75rem 1rem 1rem; background: var(--app-side); border-top: 1px solid var(--app-line); }
-  .ie-split { display: flex; }
-  .ie-split .btn { flex: 1; justify-content: center; border-radius: 10px 0 0 10px; }
-  .ie-side .ie-split select { width: 6.5rem; height: auto; border-radius: 0 10px 10px 0; border-left: 0; font-weight: 600; background: var(--app-bar); }
+  .ie-side [data-save] select { width: 6.5rem; font-weight: 600; }
   .ie-actions .status { margin: 0; min-height: 0; font-size: 0.85rem; }
   .ie-actions .status:empty { display: none; }
 
