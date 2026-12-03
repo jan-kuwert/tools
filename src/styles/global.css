@@ -286,9 +286,16 @@ dialog form { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top:
 .pane-resizing, .pane-resizing * { cursor: col-resize !important; user-select: none !important; }
 .pane-resizing iframe { pointer-events: none; }
 
-/* Shared save dialog (src/lib/save.ts): file name, then Download / Copy to Outputs */
+/* Shared save dialog (src/lib/save.ts): name + type, then Download with a smaller Copy to Outputs beside it */
 dialog.save-dialog { width: min(92vw, 28rem); }
-.save-dialog h2 { margin: 0 0 1rem; }
-.save-dialog input[type='text'] { width: 100%; box-sizing: border-box; }
-.save-hint { margin: 0.6rem 0 0; font-size: 0.85rem; color: var(--muted); }
-.save-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 1.25rem; }
+.save-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.save-head h2 { margin: 0; }
+.save-fields { display: flex; gap: 0.5rem; }
+.save-fields input[type='text'] { flex: 1; min-width: 0; }
+.save-fields select { flex: none; }
+.save-actions { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
+.save-actions .btn-primary { flex: 1; }
+.save-hint { margin: 0.75rem 0 0; font-size: 0.85rem; color: var(--muted); }
+.save-error { color: var(--cloud); }
+.btn-sm { padding: 0.4rem 0.75rem; font-size: 0.85rem; font-weight: 500; color: var(--muted); }
+.btn-sm:hover { color: var(--fg); }

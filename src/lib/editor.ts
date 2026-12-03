@@ -412,11 +412,10 @@ function renderOutput(it: Item, src: Source, [FW, FH]: [number, number], bg?: st
   return out;
 }
 
-async function exportBlob(it: Item): Promise<{ blob: Blob; note?: string }> {
+async function exportBlob(it: Item, type: ImageType = format()): Promise<{ blob: Blob; note?: string }> {
   const p = problem(it);
   if (p) throw new UserError(p);
   const canvas = renderOutput(it, await fullOf(it, rasterScale(it)), outSize(it), background());
-  const type = format();
   const blob = await encodeCanvas(canvas, type, type === 'image/png' ? undefined : quality());
   return field('strip').checked ? { blob } : keepMetadata(it.origin, blob, it.exif);
 }
@@ -1449,9 +1448,10 @@ export function initImageEditor(): void {
       setStatus('Preparing image…', 'working');
       const { blob, note } = await exportBlob(it);
       setStatus('Choose a name for the image.', 'idle');
-      const choice = await saveFile(blob, outName(it));
-      if (!choice) return setStatus('Cancelled.', 'idle');
-      setStatus(`${choice === 'copy' ? 'Copied to Outputs' : 'Saved'}: ${outName(it)}.${note ? ` ${note}` : ''}`, 'done');
+      const types = (Object.keys(EXT) as ImageType[]).map((t) => ({ ext: EXT[t], make: t === format() ? undefined : async () => (await exportBlob(it, t)).blob }));
+      const saved = await saveFile(blob, outName(it), types);
+      if (!saved) return setStatus('Cancelled.', 'idle');
+      setStatus(`${saved.choice === 'copy' ? 'Copied to Outputs' : 'Saved'}: ${saved.name}.${note ? ` ${note}` : ''}`, 'done');
     }),
   );
   ui.downloadAll.addEventListener('click', () =>
@@ -1472,9 +1472,9 @@ export function initImageEditor(): void {
       // Images are already compressed, so store without deflate.
       const zip = zipSync(entries, { level: 0 });
       setStatus('Choose a name for the ZIP.', 'idle');
-      const choice = await saveFile(new Blob([zip as BlobPart], { type: 'application/zip' }), 'images.zip');
-      if (!choice) return setStatus('Cancelled.', 'idle');
-      setStatus(`${choice === 'copy' ? 'Copied to Outputs' : 'Saved'} images.zip with ${items.length} images.${failed.length ? ` Metadata could not be kept for ${failed.join(', ')}.` : ''}`, 'done');
+      const saved = await saveFile(new Blob([zip as BlobPart], { type: 'application/zip' }), 'images.zip');
+      if (!saved) return setStatus('Cancelled.', 'idle');
+      setStatus(`${saved.choice === 'copy' ? 'Copied to Outputs' : 'Saved'} ${saved.name} with ${items.length} images.${failed.length ? ` Metadata could not be kept for ${failed.join(', ')}.` : ''}`, 'done');
     }),
   );
 

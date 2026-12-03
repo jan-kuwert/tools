@@ -495,8 +495,8 @@ export function initTextApp(): void {
     sync();
     md ??= await import('./markdown');
     const title = stem(it.name) || 'document';
-    const choice = await saveFile(new Blob([md.markdownDocument(title, md.renderMarkdown(it.text!))], { type: 'text/html' }), `${title}.html`);
-    if (choice) say(`${choice === 'copy' ? 'Copied to Outputs' : 'Downloading'} ${title}.html.`);
+    const saved = await saveFile(new Blob([md.markdownDocument(title, md.renderMarkdown(it.text!))], { type: 'text/html' }), `${title}.html`);
+    if (saved) say(`${saved.choice === 'copy' ? 'Copied to Outputs' : 'Downloading'} ${saved.name}.`);
   });
 
   function saveView() {
@@ -1094,8 +1094,8 @@ export function initTextApp(): void {
     const it = cur();
     if (!it) return;
     sync();
-    void saveFile(blobOf(it), it.name).then((choice) => {
-      if (choice) say(`${choice === 'copy' ? 'Copied to Outputs' : 'Downloading'} ${it.name}.`);
+    void saveFile(blobOf(it), it.name).then((saved) => {
+      if (saved) say(`${saved.choice === 'copy' ? 'Copied to Outputs' : 'Downloading'} ${saved.name}.`);
     });
   }
 

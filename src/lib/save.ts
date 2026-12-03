@@ -30,75 +30,155 @@ export const downloadBlob = (blob: Blob, name: string): void => {
   publishOutput(blob, name);
 };
 
-/** Keep the user's name usable as a file name: no path parts or control characters, and the original extension if they dropped it. */
-export const cleanFileName = (typed: string, original: string): string => {
-  const name = typed.replace(/[\\/\u0000-\u001f]/g, '').trim().replace(/^\.+$/, '');
-  if (!name) return original;
-  const ext = /\.[^./]+$/.exec(original)?.[0];
-  return ext && !/\.[^./\s]+$/.test(name) ? name + ext : name;
+const splitName = (name: string): { stem: string; ext: string } => {
+  const m = /^(.*?)\.([^./\s]+)$/.exec(name);
+  return m && m[1] ? { stem: m[1], ext: m[2].toLowerCase() } : { stem: name, ext: '' };
+};
+
+/** Keep the typed name usable as a file name: no path parts or control characters. */
+export const cleanStem = (typed: string, fallback: string): string => typed.replace(/[\\/\u0000-\u001f]/g, '').trim().replace(/^\.+$/, '') || fallback;
+
+/** One entry of the file type dropdown. `make` produces the blob for this type; without it the file is only renamed. */
+export interface SaveType {
+  ext: string;
+  make?: () => Promise<Blob>;
+}
+
+const RASTER: Record<string, { ext: string; mime: string }> = {
+  png: { ext: 'png', mime: 'image/png' },
+  jpg: { ext: 'jpg', mime: 'image/jpeg' },
+  webp: { ext: 'webp', mime: 'image/webp' },
+};
+const TEXT_EXTS = ['txt', 'md', 'json', 'csv', 'html', 'css', 'js', 'xml', 'svg'];
+
+const convertRaster = async (blob: Blob, mime: string): Promise<Blob> => {
+  const bitmap = await createImageBitmap(blob);
+  const canvas = Object.assign(document.createElement('canvas'), { width: bitmap.width, height: bitmap.height });
+  const ctx = canvas.getContext('2d')!;
+  if (mime === 'image/jpeg') {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, 0.92));
+  canvas.width = 0;
+  if (!out || out.type !== mime) throw new Error(`This browser cannot encode ${mime}.`);
+  return out;
+};
+
+/** Types a tool did not specify itself: raster images convert, text-like files can be renamed, everything else keeps its type. */
+const defaultTypes = (blob: Blob, ext: string): SaveType[] => {
+  const rasterExt = ext === 'jpeg' ? 'jpg' : ext;
+  if (/^image\/(png|jpeg|webp)$/.test(blob.type) && RASTER[rasterExt]) {
+    return Object.values(RASTER).map((t) => ({ ext: t.ext, make: t.ext === rasterExt ? undefined : () => convertRaster(blob, t.mime) }));
+  }
+  const textual = /^text\/|json|xml|javascript/.test(blob.type) || TEXT_EXTS.includes(ext);
+  if (textual) return [...new Set([ext, ...TEXT_EXTS])].map((e) => ({ ext: e }));
+  return ext ? [{ ext }] : [];
 };
 
 export type SaveChoice = 'download' | 'copy';
+export interface SaveResult {
+  choice: SaveChoice;
+  name: string;
+}
 
-let open: Promise<SaveChoice | undefined> | undefined;
+let open: Promise<SaveResult | undefined> | undefined;
 
 /**
- * Ask for a file name, then download the file and add it to Outputs, or just copy it to Outputs.
- * Resolves with the choice, or undefined when the user cancelled.
+ * Name the file and pick its type, then download it (and keep a copy in Outputs) or only copy it to Outputs.
+ * `types` lets a tool supply its own conversions; without it raster images convert and text files can be renamed.
+ * Resolves with the choice and final name, or undefined when the user closed the dialog.
  */
-export function saveFile(blob: Blob, name: string): Promise<SaveChoice | undefined> {
+export function saveFile(blob: Blob, name: string, types?: SaveType[]): Promise<SaveResult | undefined> {
   if (open) return open;
-  const { promise, resolve } = Promise.withResolvers<SaveChoice | undefined>();
+  const { promise, resolve } = Promise.withResolvers<SaveResult | undefined>();
   open = promise;
   void promise.finally(() => (open = undefined));
+
+  const { stem, ext } = splitName(name);
+  const choices = types?.length ? types : defaultTypes(blob, ext);
+  const initial = choices.find((t) => t.ext === (ext === 'jpeg' ? 'jpg' : ext)) ?? choices[0];
 
   const dialog = document.createElement('dialog');
   dialog.className = 'save-dialog';
   dialog.setAttribute('aria-labelledby', 'save-title');
 
+  const head = document.createElement('div');
+  head.className = 'save-head';
   const title = Object.assign(document.createElement('h2'), { id: 'save-title', textContent: 'Save file' });
-  const label = Object.assign(document.createElement('label'), { className: 'field', htmlFor: 'save-name' });
-  label.append('File name');
-  const input = Object.assign(document.createElement('input'), { type: 'text', id: 'save-name', value: name, spellcheck: false, autocomplete: 'off' });
-  label.append(input);
-  const hint = Object.assign(document.createElement('p'), { className: 'save-hint' });
-  hint.textContent = hasOutputs() ? 'Downloading also keeps a copy in Outputs. Copy to Outputs saves it there without downloading.' : 'The file is saved to your downloads.';
+  const close = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', title: 'Close', textContent: '✕' });
+  close.setAttribute('aria-label', 'Close');
+  head.append(title, close);
+
+  const fields = document.createElement('div');
+  fields.className = 'save-fields';
+  const input = Object.assign(document.createElement('input'), { type: 'text', value: initial ? stem : name, spellcheck: false, autocomplete: 'off' });
+  input.setAttribute('aria-label', 'File name');
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', 'File type');
+  select.disabled = choices.length < 2;
+  for (const t of choices.length ? choices : [{ ext: '' }]) select.append(Object.assign(document.createElement('option'), { value: t.ext, textContent: t.ext ? `.${t.ext}` : 'no type' }));
+  select.value = initial?.ext ?? '';
+  fields.append(input, select);
 
   const actions = document.createElement('div');
   actions.className = 'save-actions';
-  const button = (text: string, className: string, choice?: SaveChoice) => {
-    const b = Object.assign(document.createElement('button'), { type: 'button', className: `btn ${className}`.trim(), textContent: text });
-    b.onclick = () => finish(choice);
-    return b;
-  };
-  const cancel = button('Cancel', 'btn-ghost');
-  const copy = button('Copy to Outputs', '', 'copy');
-  const download = button('Download', 'btn-primary', 'download');
-  actions.append(cancel, ...(hasOutputs() ? [copy] : []), download);
-  dialog.append(title, label, hint, actions);
+  const download = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-primary', textContent: 'Download' });
+  const copy = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-sm', textContent: 'Copy to Outputs' });
+  actions.append(download, ...(hasOutputs() ? [copy] : []));
 
-  // Acts inside the click so the browser still counts the download as user-initiated.
-  const finish = (picked?: SaveChoice) => {
-    const final = cleanFileName(input.value, name);
-    if (picked === 'download') downloadBlob(blob, final);
-    else if (picked === 'copy') publishOutput(blob, final);
-    dialog.close();
-    resolve(picked);
+  const hint = Object.assign(document.createElement('p'), { className: 'save-hint' });
+  hint.textContent = hasOutputs() ? 'Download also keeps a copy in Outputs. Copy to Outputs adds it there without downloading.' : 'The file is saved to your downloads.';
+  const error = Object.assign(document.createElement('p'), { className: 'save-hint save-error', hidden: true });
+  error.setAttribute('role', 'alert');
+  dialog.append(head, fields, actions, hint, error);
+
+  let busy = false;
+  const finish = async (picked: SaveChoice) => {
+    if (busy) return;
+    busy = true;
+    const controls = [input, select, download, copy];
+    const wasDisabled = controls.map((c) => c.disabled);
+    controls.forEach((c) => (c.disabled = true));
+    error.hidden = true;
+    try {
+      const type = choices.find((t) => t.ext === select.value);
+      const out = type?.make ? await type.make() : blob;
+      const base = cleanStem(input.value, stem || 'file');
+      const final = select.value ? `${base}.${select.value}` : base;
+      // Acts right after the click (conversion is quick) so the browser still treats the download as user-initiated.
+      if (picked === 'download') downloadBlob(out, final);
+      else publishOutput(out, final);
+      dialog.close();
+      resolve({ choice: picked, name: final });
+    } catch (err) {
+      error.textContent = err instanceof Error ? err.message : 'Could not prepare the file.';
+      error.hidden = false;
+      controls.forEach((c, i) => (c.disabled = wasDisabled[i]));
+    } finally {
+      busy = false;
+    }
   };
-  dialog.addEventListener('close', () => dialog.remove());
-  dialog.addEventListener('cancel', () => resolve(undefined));
+  download.onclick = () => void finish('download');
+  copy.onclick = () => void finish('copy');
+  close.onclick = () => dialog.close();
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    resolve(undefined);
+  });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
-      finish('download');
+      void finish('download');
     }
   });
-  dialog.addEventListener('click', (e) => e.target === dialog && finish());
+  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
 
   document.body.append(dialog);
   dialog.showModal();
   input.focus();
-  // Select the base name so typing replaces it and the extension stays.
-  input.setSelectionRange(0, name.replace(/\.[^./]+$/, '').length || name.length);
+  input.select();
   return promise;
 }

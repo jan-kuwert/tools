@@ -486,9 +486,9 @@ export function initFilesApp(): void {
     }
     throwIfAborted(signal);
     setBusyText('Choose a file name…');
-    const choice = await saveFile(blob, name);
-    if (!choice) return say('Cancelled.');
-    say(`Created ${name}${password ? ' (encrypted)' : ''} from ${plural(list.length)}: ${formatBytes(total)} → ${formatBytes(blob.size)}.${choice === 'copy' ? ' Copied to Outputs.' : ''}`, 'ok');
+    const saved = await saveFile(blob, name);
+    if (!saved) return say('Cancelled.');
+    say(`Created ${saved.name}${password ? ' (encrypted)' : ''} from ${plural(list.length)}: ${formatBytes(total)} → ${formatBytes(blob.size)}.${saved.choice === 'copy' ? ' Copied to Outputs.' : ''}`, 'ok');
   }
 
   /** Streams a file through gzip or gunzip. */
@@ -533,9 +533,9 @@ export function initFilesApp(): void {
       const blob = await gzipBlob(list[0], true, signal);
       const name = `${list[0].file.name}.gz`;
       setBusyText('Choose a file name…');
-      const choice = await saveFile(blob, name);
-      if (!choice) return say('Cancelled.');
-      return say(`Compressed ${list[0].file.name} → ${name}: ${formatBytes(list[0].file.size)} → ${formatBytes(blob.size)}.`, 'ok');
+      const saved = await saveFile(blob, name);
+      if (!saved) return say('Cancelled.');
+      return say(`Compressed ${list[0].file.name} → ${saved.name}: ${formatBytes(list[0].file.size)} → ${formatBytes(blob.size)}.`, 'ok');
     }
     const level = Number(checked(archiveForm, fmt === '7z' ? 'level7' : 'level')) as 0 | 1 | 5 | 6 | 9;
     await makeArchive(fmt as 'zip' | '7z', list, archiveName(fmt === '7z' ? '.7z' : '.zip'), level, field(archiveForm, 'zipPass').value, signal);

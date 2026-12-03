@@ -1518,7 +1518,7 @@ export function initGpxApp(): void {
         tracks: g.map((i) => i.t),
       });
       const name = fileName(g.length === 1 ? g[0].t.name : 'tracks');
-      return (await saveFile(new Blob([text], { type: 'application/gpx+xml' }), name)) ? name : undefined;
+      return (await saveFile(new Blob([text], { type: 'application/gpx+xml' }), name))?.name;
     };
     const names: (string | undefined)[] = [];
     for (const g of each ? group.map((i) => [i]) : [group]) names.push(await write(g));
