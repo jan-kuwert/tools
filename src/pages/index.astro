@@ -757,6 +757,12 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     if (!list.length) return;
     dialogs.forEach((d) => d.close());
     status.textContent = '';
+    // Inside a workflow, a batch belongs to that workflow, not the standalone image/PDF editor.
+    if (active === 'workflows') {
+      held = { screen: active, files: list };
+      openTool(active);
+      return;
+    }
     let kinds: Kind[];
     try {
       kinds = await Promise.all(list.map(kindOf));

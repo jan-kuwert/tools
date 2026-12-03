@@ -1,0 +1,81 @@
+---
+import Icon from './Icon.astro';
+---
+<fieldset class="builder" data-workflow-builder>
+  <legend>Recipe builder</legend>
+  <p class="hint">Choose a starting file type, then add steps in the order they should run.</p>
+  <div class="line">
+    <label class="field grow"><span>Recipe name</span><input type="text" data-name maxlength="100" value="My recipe" /></label>
+    <label class="field"><span>Starting file type</span>
+      <select data-kind><option value="image">Image</option><option value="pdf">PDF</option></select>
+    </label>
+  </div>
+  <p class="hint" data-kind-hint hidden>Remove all steps to change the starting file type.</p>
+
+  <div class="step-heading"><h3>Steps</h3><span data-count>0</span></div>
+  <p class="empty" data-empty>No steps yet. Choose the first action below.</p>
+  <ol class="steps" data-steps role="list"></ol>
+  <template data-row>
+    <li class="step">
+      <div class="step-top"><strong data-number></strong><span class="route" data-route></span></div>
+      <div class="line">
+        <label class="field grow"><span>Action</span><select data-edit></select></label>
+        <label class="field grow" data-setting hidden><span data-label></span></label>
+      </div>
+      <div class="step-tools">
+        <button class="btn" type="button" data-up><Icon name="arrow-up" />Up</button>
+        <button class="btn" type="button" data-down><Icon name="arrow-down" />Down</button>
+        <button class="btn btn-ghost" type="button" data-remove>Remove</button>
+      </div>
+      <p class="hint" data-dependency hidden>The next step needs this output type. Remove dependent steps first.</p>
+    </li>
+  </template>
+  <div class="line append">
+    <label class="field grow"><span data-next-label>Next action</span><select data-next></select></label>
+    <button class="btn" type="button" data-add><Icon name="plus" />Add step</button>
+  </div>
+
+  <details class="library">
+    <summary><Icon name="folder" /> Recipe library &amp; JSON</summary>
+    <div class="library-body">
+      <p class="hint">Save on this browser, or transfer a recipe as JSON. Recipes contain settings, not files. Saving the same name updates it.</p>
+      <div class="line">
+        <button type="button" class="btn" data-save>Save recipe</button>
+        <button type="button" class="btn" data-export><Icon name="download" />Export JSON</button>
+        <button type="button" class="btn" data-import><Icon name="upload" />Import JSON</button>
+        <input type="file" data-json hidden accept=".json,application/json" />
+      </div>
+      <div class="line">
+        <label class="field grow"><span>Saved recipes</span><select data-saved></select></label>
+        <button type="button" class="btn" data-load>Load</button>
+        <button type="button" class="btn btn-ghost" data-delete>Delete</button>
+      </div>
+    </div>
+  </details>
+  <p class="notice" role="status" data-notice></p>
+</fieldset>
+
+<style>
+  fieldset.builder { display: grid; min-width: 0; gap: .85rem; margin: 0; padding: 0; border: 0; }
+  .builder > legend { font-size: 1.15rem; font-weight: 680; padding: 0 0 .35rem; }
+  .hint, .notice, .empty { margin: 0; font-size: .9rem; color: var(--muted); }
+  .notice:empty { margin-top: -.85rem; }
+  .line, .step-top, .step-tools, .step-heading { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; }
+  .grow { flex: 1 1 12rem; min-width: 0; }
+  .field { max-width: 100%; }
+  .step-heading { margin-top: .45rem; align-items: center; }
+  h3 { font-size: 1rem; margin: 0; }
+  .step-heading span, .route { border-radius: 2rem; background: var(--surface-2); padding: .12rem .55rem; font-size: .8rem; }
+  .empty { padding: .9rem; border: 1px dashed var(--border); border-radius: 10px; }
+  .steps { margin: 0; padding: 0; list-style: none; display: grid; gap: .55rem; }
+  .steps:empty, .builder [hidden] { display: none; }
+  .step { display: grid; gap: .65rem; padding: .85rem; border: 1px solid var(--border); border-inline-start: 3px solid var(--accent); border-radius: 10px; }
+  .step-top { align-items: center; justify-content: space-between; font-size: .9rem; }
+  .step-tools .btn { padding: .3rem .6rem; font-size: .85rem; }
+  .step-tools svg { width: .9rem; height: .9rem; }
+  .library { margin-top: .35rem; border-top: 1px solid var(--border); padding-top: .8rem; }
+  summary { cursor: pointer; font-weight: 600; padding-block: .5rem; }
+  summary svg { vertical-align: middle; width: 1rem; height: 1rem; }
+  .library-body { display: grid; gap: .8rem; padding-top: .65rem; }
+  @media (max-width: 36rem) { .append .field, .library-body .field { flex-basis: 100%; } }
+</style>

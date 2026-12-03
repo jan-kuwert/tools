@@ -1,5 +1,5 @@
 export type Mode = 'local' | 'cloud';
-export type Category = 'images' | 'pdf' | 'audio' | 'files' | 'text' | 'gpx' | 'colors';
+export type Category = 'images' | 'pdf' | 'audio' | 'files' | 'text' | 'gpx' | 'colors' | 'workflows';
 
 export interface Tool {
   slug: string; // path below base, e.g. "images/convert"
@@ -29,9 +29,15 @@ export const categories: { id: Category; label: string; blurb: string; app: stri
   { id: 'text', label: 'Text', blurb: 'Edit, format, minify and compare JSON, JavaScript and Markdown.', app: 'text' },
   { id: 'gpx', label: 'GPX', blurb: 'Merge, trim, clean up and edit GPS tracks from runs, rides and watches.', app: 'gpx' },
   { id: 'colors', label: 'Colors', blurb: 'Pick colors, build a light and dark theme and check contrast against WCAG.', app: 'colors' },
+  { id: 'workflows', label: 'Workflows', blurb: 'Build a recipe once and apply the same edits to a batch of files.', app: 'workflows' },
 ];
 
 export const tools: Tool[] = [
+  {
+    slug: 'workflows', category: 'workflows', title: 'Batch workflow builder', short: 'Workflow builder',
+    summary: 'Chain image and PDF actions, then save or share the recipe as JSON.', mode: 'local',
+    limits: 'JPEG, PNG, WebP, SVG or unencrypted PDF',
+  },
   {
     slug: 'images/editor',
     category: 'images',
