@@ -111,10 +111,7 @@ const category = categories.find((c) => c.id === 'colors')!;
             </div>
           </section>
           </div>
-          <div class="co-export">
-            <button class="btn" type="button" data-copy><Icon name="copy" />Copy CSS</button>
-            <button class="btn btn-primary" type="button" data-download><Icon name="download" />Download</button>
-          </div>
+          <div class="co-export" data-save></div>
         </aside>
       </div>
     </section>
@@ -271,8 +268,8 @@ const category = categories.find((c) => c.id === 'colors')!;
   .co-css-acts { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0 0.4rem; }
   .co-css-acts .btn { padding: 0.45rem 0.8rem; font-size: 0.86rem; }
   .co-css-sec .co-hint, .co-css { margin: 0 0.4rem; width: auto; }
-  .co-export { display: flex; gap: 0.5rem; padding: 0.75rem 1rem; border-top: 1px solid var(--app-line); }
-  .co-export .btn { flex: 1; padding: 0.5rem 0.75rem; font-size: 0.88rem; }
+  .co-export { padding: 0.75rem 1rem; border-top: 1px solid var(--app-line); }
+  .co-export .btn { padding: 0.5rem 0.75rem; font-size: 0.88rem; }
 
   @media (max-width: 1000px) {
     .co-app { height: auto; }

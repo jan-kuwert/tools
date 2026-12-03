@@ -20,7 +20,7 @@ import {
 import { readExif } from './metadata';
 import { loadPrefs } from './prefs';
 import { resizable } from './resize';
-import { confirmUpload, el, formatBytes, saveFile, setDial, UserError } from './tool';
+import { confirmUpload, createSaveBar, downloadBlob, el, formatBytes, setDial, UserError, type SaveBar } from './tool';
 
 export const RATIOS = ['original', 'free', '1:1', '4:5', '3:4', '2:3', '9:16', '16:9', '4:3', '3:2', '21:9', 'custom'] as const;
 /** Pixel sizes apply to the long side. */
@@ -144,7 +144,7 @@ function bind(root: HTMLElement) {
     upscaleWarn: q('[data-upscale-warn]'),
     dims: q('[data-dims]'),
     estimate: q('[data-estimate]'),
-    download: q<HTMLButtonElement>('[data-download]'),
+    save: q('[data-save]'),
     downloadAll: q<HTMLButtonElement>('[data-download-all]'),
     status: [...root.querySelectorAll<HTMLElement>('[data-status]')],
     meta: q<HTMLDialogElement>('[data-meta]'),
@@ -980,7 +980,8 @@ function readouts() {
   ui.redo.disabled = busy || !it?.redo.length;
   ui.removeBg.disabled = !has || busy || !API_URL;
   ui.arrange.disabled = busy || (items.length < 2 && !arranging);
-  ui.download.disabled = ui.downloadAll.disabled = true;
+  save.setDisabled(true);
+  ui.downloadAll.disabled = true;
   if (arranging) return arrangeReadouts();
   ui.canvas.ariaLabel = 'Image preview';
   ui.name.textContent = !it ? '' : items.length > 1 ? `${it.origin.name} (${cur + 1} of ${items.length})` : it.origin.name;
@@ -1015,7 +1016,10 @@ function readouts() {
     : cropMode()
       ? `Crop ${w} × ${h} px from ${x}, ${y} of ${W} × ${H} · scaled to ${pct}`
       : `Image ${W} × ${H} px at ${-x}, ${-y} in a ${w} × ${h} frame · scaled to ${pct}`;
-  ui.download.disabled = ui.downloadAll.disabled = busy || !!err;
+  save.setName(outName(it), it !== named);
+  named = it;
+  save.setDisabled(busy || !!err);
+  ui.downloadAll.disabled = busy || !!err;
 }
 
 /** Show/hide and refill controls. `editing` is the field being typed in; it is left alone. */
@@ -1279,6 +1283,10 @@ async function addFiles(files: File[]) {
   if (afterLoad?.()) afterLoad = undefined;
 }
 
+let save: SaveBar;
+/** Item whose name the save bar shows; a different item resets a name the user typed. */
+let named: Item | undefined;
+
 async function run(task: () => Promise<void>) {
   if (busy) return;
   busy = true;
@@ -1442,18 +1450,27 @@ export function initImageEditor(): void {
     step(!e.shiftKey);
   });
 
-  ui.download.addEventListener('click', () =>
-    run(async () => {
-      const it = items[cur];
+  let note: string | undefined;
+  save = createSaveBar({
+    name: 'image.webp',
+    typeSelect: field('format') as unknown as HTMLSelectElement,
+    types: (Object.keys(EXT) as ImageType[]).map((t) => ({ value: t, ext: EXT[t], label: '' })),
+    copy: 'image',
+    getBlob: async (type) => {
       setStatus('Preparing image…', 'working');
-      const { blob, note } = await exportBlob(it);
-      setStatus('Choose a name for the image.', 'idle');
-      const types = (Object.keys(EXT) as ImageType[]).map((t) => ({ ext: EXT[t], make: t === format() ? undefined : async () => (await exportBlob(it, t)).blob }));
-      const saved = await saveFile(blob, outName(it), types);
-      if (!saved) return setStatus('Cancelled.', 'idle');
-      setStatus(`${saved.choice === 'copy' ? 'Copied to Outputs' : 'Saved'}: ${saved.name}.${note ? ` ${note}` : ''}`, 'done');
-    }),
-  );
+      const out = await exportBlob(items[cur], type as ImageType);
+      note = out.note;
+      return out.blob;
+    },
+    copyBlob: async () => {
+      setStatus('Preparing image…', 'working');
+      note = undefined;
+      return (await exportBlob(items[cur], 'image/png')).blob;
+    },
+    wrap: run,
+    onDone: (text) => setStatus(`${text}${note ? ` ${note}` : ''}`, 'done'),
+  });
+  ui.save.append(save.el);
   ui.downloadAll.addEventListener('click', () =>
     run(async () => {
       const entries: Zippable = {};
@@ -1471,10 +1488,8 @@ export function initImageEditor(): void {
       }
       // Images are already compressed, so store without deflate.
       const zip = zipSync(entries, { level: 0 });
-      setStatus('Choose a name for the ZIP.', 'idle');
-      const saved = await saveFile(new Blob([zip as BlobPart], { type: 'application/zip' }), 'images.zip');
-      if (!saved) return setStatus('Cancelled.', 'idle');
-      setStatus(`${saved.choice === 'copy' ? 'Copied to Outputs' : 'Saved'} ${saved.name} with ${items.length} images.${failed.length ? ` Metadata could not be kept for ${failed.join(', ')}.` : ''}`, 'done');
+      downloadBlob(new Blob([zip as BlobPart], { type: 'application/zip' }), 'images.zip');
+      setStatus(`Saved images.zip with ${items.length} images.${failed.length ? ` Metadata could not be kept for ${failed.join(', ')}.` : ''}`, 'done');
     }),
   );
 

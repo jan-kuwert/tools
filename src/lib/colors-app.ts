@@ -6,7 +6,7 @@ import {
   type Check, type CheckKind, type ColorFormat, type ImportedPalette, type Variant,
 } from './color';
 import { resizable } from './resize';
-import { saveFile } from './tool';
+import { createSaveBar, textTypes } from './tool';
 
 type EyeDropperCtor = new () => { open(): Promise<{ sRGBHex: string }> };
 
@@ -487,6 +487,7 @@ export function initColorsApp(): void {
     app.toggleAttribute('data-no-dark', !m.hasDark);
     $('[data-builtin]').hidden = !!m.checks;
     $('[data-list-title]').textContent = m.file ?? 'Theme colors';
+    save.setName(m.file ?? 'theme.css', true);
     zoneKey = '';
     buildRoles();
     structure();
@@ -578,18 +579,15 @@ export function initColorsApp(): void {
     useModel(builtIn());
   });
 
-  $('[data-copy]').addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(exportCss());
-      msg.textContent = 'CSS copied.';
-    } catch {
-      msg.textContent = 'Could not copy. Select the CSS below and copy it.';
-    }
+  const save = createSaveBar({
+    name: m.file ?? 'theme.css',
+    types: textTypes('css'),
+    copy: 'text',
+    copyLabel: 'Copy CSS',
+    getBlob: () => new Blob([exportCss()], { type: 'text/css' }),
+    onDone: (text) => (msg.textContent = text),
   });
-  $('[data-download]').addEventListener('click', () => {
-    void saveFile(new Blob([exportCss()], { type: 'text/css' }), m.file ?? 'theme.css');
-    msg.textContent = '';
-  });
+  $('[data-save]').append(save.el);
 
   // ---------- Sidebar: resizable, and collapsible to swatches only ----------
   const body = $('.co-body');

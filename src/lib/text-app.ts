@@ -5,7 +5,7 @@ import type * as Highlight from './highlight';
 import type * as Markdown from './markdown';
 import { diffLines, diffWords, sortJsonKeys } from './diff';
 import { resizable } from './resize';
-import { el, formatBytes, saveFile, sniff, UserError } from './tool';
+import { downloadBlob, el, formatBytes, sniff, UserError } from './tool';
 
 type Kind = 'info' | 'ok' | 'warn' | 'error';
 type Sniffed = 'jpeg' | 'png' | 'webp' | 'pdf' | 'gzip' | 'zip' | 'unknown';
@@ -495,8 +495,8 @@ export function initTextApp(): void {
     sync();
     md ??= await import('./markdown');
     const title = stem(it.name) || 'document';
-    const saved = await saveFile(new Blob([md.markdownDocument(title, md.renderMarkdown(it.text!))], { type: 'text/html' }), `${title}.html`);
-    if (saved) say(`${saved.choice === 'copy' ? 'Copied to Outputs' : 'Downloading'} ${saved.name}.`);
+    downloadBlob(new Blob([md.markdownDocument(title, md.renderMarkdown(it.text!))], { type: 'text/html' }), `${title}.html`);
+    say(`Downloading ${title}.html.`);
   });
 
   function saveView() {
@@ -722,7 +722,7 @@ export function initTextApp(): void {
         if (it.generated) acts.append(btn('edit', 'Rename', () => rename(it.id)));
         acts.append(btn('download', 'Download', () => {
           for (const p of panes) withPane(p, sync);
-          void saveFile(blobOf(it), it.name);
+          downloadBlob(blobOf(it), it.name);
         }), btn('trash', 'Remove', () => confirmRemove(it.id)));
         row.append(cb, openBtn, acts);
         return row;
@@ -1094,9 +1094,8 @@ export function initTextApp(): void {
     const it = cur();
     if (!it) return;
     sync();
-    void saveFile(blobOf(it), it.name).then((saved) => {
-      if (saved) say(`${saved.choice === 'copy' ? 'Copied to Outputs' : 'Downloading'} ${saved.name}.`);
-    });
+    downloadBlob(blobOf(it), it.name);
+    say(`Downloading ${it.name}.`);
   }
 
   // On narrow screens the sidebars are drawers over the editor; only one is open at a time.

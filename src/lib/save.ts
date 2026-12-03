@@ -1,5 +1,5 @@
-// The one save flow shared by every tool: name the file, then download it (and keep a copy in the hub's
-// Outputs) or only copy it to Outputs. Tools call saveFile(); nothing reaches Outputs before the user saves.
+// Saving shared by every tool. createSaveBar() is the inline control (file name, file type, Copy, Download);
+// downloadBlob() is the plain download for shortcuts and icon buttons. Downloads also keep a copy in the hub's Outputs.
 
 const published = new WeakMap<Blob, Set<string>>();
 
@@ -30,6 +30,9 @@ export const downloadBlob = (blob: Blob, name: string): void => {
   publishOutput(blob, name);
 };
 
+const COPY_SVG = '<svg width="24" height="24" stroke-width="1.5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19.4 20H9.6C9.27 20 9 19.73 9 19.4V9.6C9 9.27 9.27 9 9.6 9H19.4C19.73 9 20 9.27 20 9.6V19.4C20 19.73 19.73 20 19.4 20Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 9V4.6C15 4.27 14.73 4 14.4 4H4.6C4.27 4 4 4.27 4 4.6V14.4C4 14.73 4.27 15 4.6 15H9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const DOWNLOAD_SVG = '<svg width="24" height="24" stroke-width="1.5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3L12 21M12 21L20.5 12.5M12 21L3.5 12.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 const splitName = (name: string): { stem: string; ext: string } => {
   const m = /^(.*?)\.([^./\s]+)$/.exec(name);
   return m && m[1] ? { stem: m[1], ext: m[2].toLowerCase() } : { stem: name, ext: '' };
@@ -38,18 +41,43 @@ const splitName = (name: string): { stem: string; ext: string } => {
 /** Keep the typed name usable as a file name: no path parts or control characters. */
 export const cleanStem = (typed: string, fallback: string): string => typed.replace(/[\\/\u0000-\u001f]/g, '').trim().replace(/^\.+$/, '') || fallback;
 
-/** One entry of the file type dropdown. `make` produces the blob for this type; without it the file is only renamed. */
+/** One file type option: `value` is passed to getBlob, `ext` ends the file name. */
 export interface SaveType {
+  value: string;
   ext: string;
-  make?: () => Promise<Blob>;
+  label: string;
 }
 
-const RASTER: Record<string, { ext: string; mime: string }> = {
-  png: { ext: 'png', mime: 'image/png' },
-  jpg: { ext: 'jpg', mime: 'image/jpeg' },
-  webp: { ext: 'webp', mime: 'image/webp' },
+export interface SaveBarOptions {
+  /** Default file name including its extension; see SaveBar.setName for later changes. */
+  name: string;
+  /** Produce the file for the selected type (`value` of a SaveType, or '' without types). */
+  getBlob(type: string): Blob | Promise<Blob>;
+  /** File type options. Without them the dropdown shows the name's extension and cannot change. */
+  types?: SaveType[];
+  /** Use this existing select as the type dropdown (it is moved into the bar); its options' values map to extensions via `types`. */
+  typeSelect?: HTMLSelectElement;
+  /** What Copy puts on the clipboard; omit to hide Copy. */
+  copy?: 'image' | 'text';
+  copyLabel?: string;
+  /** PNG for "Copy image"; defaults to converting getBlob's result. */
+  copyBlob?(): Promise<Blob>;
+  /** Runs each action, e.g. to show the tool's busy state and errors; defaults to the bar's own status line. */
+  wrap?(task: () => Promise<void>): Promise<void>;
+  onDone?(message: string): void;
+}
+
+export interface SaveBar {
+  el: HTMLElement;
+  /** Update the default name; a name the user typed is kept unless `reset`. */
+  setName(name: string, reset?: boolean): void;
+  setDisabled(disabled: boolean): void;
+}
+
+const toPng = async (blob: Blob): Promise<Blob> => {
+  if (blob.type === 'image/png') return blob;
+  return convertRaster(blob, 'image/png');
 };
-const TEXT_EXTS = ['txt', 'md', 'json', 'csv', 'html', 'css', 'js', 'xml', 'svg'];
 
 const convertRaster = async (blob: Blob, mime: string): Promise<Blob> => {
   const bitmap = await createImageBitmap(blob);
@@ -63,122 +91,166 @@ const convertRaster = async (blob: Blob, mime: string): Promise<Blob> => {
   bitmap.close();
   const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, 0.92));
   canvas.width = 0;
-  if (!out || out.type !== mime) throw new Error(`This browser cannot encode ${mime}.`);
+  if (!out || out.type !== mime) throw new Error(`This browser cannot create ${mime} files.`);
   return out;
 };
 
-/** Types a tool did not specify itself: raster images convert, text-like files can be renamed, everything else keeps its type. */
-const defaultTypes = (blob: Blob, ext: string): SaveType[] => {
-  const rasterExt = ext === 'jpeg' ? 'jpg' : ext;
-  if (/^image\/(png|jpeg|webp)$/.test(blob.type) && RASTER[rasterExt]) {
-    return Object.values(RASTER).map((t) => ({ ext: t.ext, make: t.ext === rasterExt ? undefined : () => convertRaster(blob, t.mime) }));
-  }
-  const textual = /^text\/|json|xml|javascript/.test(blob.type) || TEXT_EXTS.includes(ext);
-  if (textual) return [...new Set([ext, ...TEXT_EXTS])].map((e) => ({ ext: e }));
-  return ext ? [{ ext }] : [];
-};
-
-export type SaveChoice = 'download' | 'copy';
-export interface SaveResult {
-  choice: SaveChoice;
-  name: string;
+function tag<K extends keyof HTMLElementTagNameMap>(name: K, props: Record<string, unknown> = {}): HTMLElementTagNameMap[K] {
+  return Object.assign(document.createElement(name), props);
 }
 
-let open: Promise<SaveResult | undefined> | undefined;
-
-/**
- * Name the file and pick its type, then download it (and keep a copy in Outputs) or only copy it to Outputs.
- * `types` lets a tool supply its own conversions; without it raster images convert and text files can be renamed.
- * Resolves with the choice and final name, or undefined when the user closed the dialog.
- */
-export function saveFile(blob: Blob, name: string, types?: SaveType[]): Promise<SaveResult | undefined> {
-  if (open) return open;
-  const { promise, resolve } = Promise.withResolvers<SaveResult | undefined>();
-  open = promise;
-  void promise.finally(() => (open = undefined));
-
-  const { stem, ext } = splitName(name);
-  const choices = types?.length ? types : defaultTypes(blob, ext);
-  const initial = choices.find((t) => t.ext === (ext === 'jpeg' ? 'jpg' : ext)) ?? choices[0];
-
-  const dialog = document.createElement('dialog');
-  dialog.className = 'save-dialog';
-  dialog.setAttribute('aria-labelledby', 'save-title');
-
-  const head = document.createElement('div');
-  head.className = 'save-head';
-  const title = Object.assign(document.createElement('h2'), { id: 'save-title', textContent: 'Save file' });
-  const close = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', title: 'Close', textContent: '✕' });
-  close.setAttribute('aria-label', 'Close');
-  head.append(title, close);
-
-  const fields = document.createElement('div');
-  fields.className = 'save-fields';
-  const input = Object.assign(document.createElement('input'), { type: 'text', value: initial ? stem : name, spellcheck: false, autocomplete: 'off' });
+/** Inline save control: file name and type on top, then Copy and Download of equal height. */
+export function createSaveBar(opts: SaveBarOptions): SaveBar {
+  const el = tag('div', { className: 'save-bar' });
+  const fields = tag('div', { className: 'save-fields' });
+  const input = tag('input', { type: 'text', spellcheck: false, autocomplete: 'off', title: 'File name' });
   input.setAttribute('aria-label', 'File name');
-  const select = document.createElement('select');
+  const select: HTMLSelectElement = opts.typeSelect ?? tag('select');
   select.setAttribute('aria-label', 'File type');
-  select.disabled = choices.length < 2;
-  for (const t of choices.length ? choices : [{ ext: '' }]) select.append(Object.assign(document.createElement('option'), { value: t.ext, textContent: t.ext ? `.${t.ext}` : 'no type' }));
-  select.value = initial?.ext ?? '';
   fields.append(input, select);
 
-  const actions = document.createElement('div');
-  actions.className = 'save-actions';
-  const download = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-primary', textContent: 'Download' });
-  const copy = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-sm', textContent: 'Copy to Outputs' });
-  actions.append(download, ...(hasOutputs() ? [copy] : []));
+  const actions = tag('div', { className: 'save-actions' });
+  const copy = tag('button', { type: 'button', className: 'btn' });
+  copy.innerHTML = COPY_SVG;
+  copy.append(opts.copyLabel ?? (opts.copy === 'image' ? 'Copy image' : 'Copy text'));
+  const download = tag('button', { type: 'button', className: 'btn btn-primary' });
+  download.innerHTML = DOWNLOAD_SVG;
+  download.append('Download');
+  actions.append(...(opts.copy ? [copy] : []), download);
+  const status = tag('p', { className: 'save-status' });
+  status.setAttribute('role', 'status');
+  el.append(fields, actions, status);
 
-  const hint = Object.assign(document.createElement('p'), { className: 'save-hint' });
-  hint.textContent = hasOutputs() ? 'Download also keeps a copy in Outputs. Copy to Outputs adds it there without downloading.' : 'The file is saved to your downloads.';
-  const error = Object.assign(document.createElement('p'), { className: 'save-hint save-error', hidden: true });
-  error.setAttribute('role', 'alert');
-  dialog.append(head, fields, actions, hint, error);
+  let fallbackExt = '';
+  let edited = false;
+  let disabled = false;
+  const extOf = (value: string) => opts.types?.find((t) => t.value === value)?.ext ?? fallbackExt;
+
+  if (!opts.typeSelect) {
+    if (opts.types?.length) for (const t of opts.types) select.append(tag('option', { value: t.value, textContent: t.label }));
+  }
+  const syncFixedType = () => {
+    if (opts.typeSelect || opts.types?.length) return;
+    select.replaceChildren(tag('option', { value: '', textContent: fallbackExt ? `.${fallbackExt}` : 'no type' }));
+    select.disabled = true;
+  };
+
+  const setName = (name: string, reset = false) => {
+    const { stem, ext } = splitName(name);
+    fallbackExt = ext;
+    syncFixedType();
+    if (opts.types?.length && !opts.typeSelect) {
+      const match = opts.types.find((t) => t.ext === ext);
+      if (match && (reset || !edited)) select.value = match.value;
+    }
+    if (reset) edited = false;
+    if (!edited) input.value = stem;
+    input.dataset.fallback = stem || 'file';
+  };
+  input.addEventListener('input', () => (edited = input.value.trim() !== ''));
+  setName(opts.name, true);
+
+  const fileName = () => {
+    const ext = extOf(select.value);
+    const stem = cleanStem(input.value, input.dataset.fallback ?? 'file');
+    return ext ? `${stem}.${ext}` : stem;
+  };
+
+  let timer = 0;
+  const say = (text: string, error = false) => {
+    status.textContent = text;
+    status.classList.toggle('error', error);
+    clearTimeout(timer);
+    if (text && !error) timer = window.setTimeout(() => (status.textContent = ''), 3000);
+  };
+  const report = (message: string) => (opts.onDone ? opts.onDone(message) : say(message));
+  const wrap =
+    opts.wrap ??
+    (async (task: () => Promise<void>) => {
+      try {
+        say('');
+        await task();
+      } catch (err) {
+        console.error(err);
+        say(err instanceof Error ? err.message : 'Something went wrong.', true);
+      }
+    });
 
   let busy = false;
-  const finish = async (picked: SaveChoice) => {
-    if (busy) return;
+  const act = (task: () => Promise<void>) => async () => {
+    if (busy || disabled) return;
     busy = true;
-    const controls = [input, select, download, copy];
-    const wasDisabled = controls.map((c) => c.disabled);
-    controls.forEach((c) => (c.disabled = true));
-    error.hidden = true;
+    copy.disabled = download.disabled = true;
     try {
-      const type = choices.find((t) => t.ext === select.value);
-      const out = type?.make ? await type.make() : blob;
-      const base = cleanStem(input.value, stem || 'file');
-      const final = select.value ? `${base}.${select.value}` : base;
-      // Acts right after the click (conversion is quick) so the browser still treats the download as user-initiated.
-      if (picked === 'download') downloadBlob(out, final);
-      else publishOutput(out, final);
-      dialog.close();
-      resolve({ choice: picked, name: final });
-    } catch (err) {
-      error.textContent = err instanceof Error ? err.message : 'Could not prepare the file.';
-      error.hidden = false;
-      controls.forEach((c, i) => (c.disabled = wasDisabled[i]));
+      await wrap(task);
     } finally {
       busy = false;
+      copy.disabled = download.disabled = disabled;
     }
   };
-  download.onclick = () => void finish('download');
-  copy.onclick = () => void finish('copy');
-  close.onclick = () => dialog.close();
-  dialog.addEventListener('close', () => {
-    dialog.remove();
-    resolve(undefined);
+
+  const doDownload = act(async () => {
+    const name = fileName();
+    downloadBlob(await opts.getBlob(select.value), name);
+    report(hasOutputs() ? `Downloaded ${name}. A copy is in Outputs.` : `Downloaded ${name}.`);
   });
+  download.addEventListener('click', doDownload);
+  copy.addEventListener(
+    'click',
+    act(async () => {
+      if (opts.copy === 'text') {
+        await navigator.clipboard.writeText(await (await opts.getBlob(select.value)).text());
+      } else {
+        // The clipboard takes a pending blob, so the copy still counts as part of the click while the image is prepared.
+        const png = opts.copyBlob ? opts.copyBlob() : Promise.resolve(opts.getBlob(select.value)).then(toPng);
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      }
+      report(opts.copy === 'text' ? 'Copied to the clipboard.' : 'Image copied to the clipboard.');
+    }),
+  );
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
-      void finish('download');
+      void doDownload();
     }
   });
-  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
 
-  document.body.append(dialog);
-  dialog.showModal();
-  input.focus();
-  input.select();
-  return promise;
+  return {
+    el,
+    setName,
+    setDisabled(next) {
+      disabled = next;
+      copy.disabled = download.disabled = next || busy;
+    },
+  };
+}
+
+const RASTER: SaveType[] = [
+  { value: 'image/png', ext: 'png', label: 'PNG' },
+  { value: 'image/jpeg', ext: 'jpg', label: 'JPEG' },
+  { value: 'image/webp', ext: 'webp', label: 'WebP' },
+];
+const TEXT_EXTS = ['txt', 'md', 'json', 'csv', 'html', 'css', 'js', 'xml', 'svg'];
+
+/** Text keeps its content under any of these extensions; `ext` comes first so the default stays selected. */
+export const textTypes = (ext: string): SaveType[] => [...new Set([ext, ...TEXT_EXTS])].map((e) => ({ value: e, ext: e, label: e ? `.${e}` : 'no type' }));
+
+/** Save bar for a finished file: raster images convert between PNG/JPEG/WebP, text files can change extension, others keep their type. */
+export function saveBarFor(blob: Blob, name: string, extra: Partial<SaveBarOptions> = {}): SaveBar {
+  const { ext } = splitName(name);
+  const norm = ext === 'jpeg' ? 'jpg' : ext;
+  if (/^image\/(png|jpeg|webp)$/.test(blob.type) && RASTER.some((t) => t.ext === norm)) {
+    return createSaveBar({
+      name: name.replace(/\.jpeg$/i, '.jpg'),
+      types: RASTER,
+      copy: 'image',
+      getBlob: (type) => (type === blob.type ? blob : convertRaster(blob, type)),
+      ...extra,
+    });
+  }
+  if (blob.type.startsWith('image/')) return createSaveBar({ name, getBlob: () => blob, copy: blob.type === 'image/png' ? 'image' : undefined, ...extra });
+  if (/^text\/|json|xml|javascript/.test(blob.type) || TEXT_EXTS.includes(ext)) {
+    return createSaveBar({ name, types: textTypes(ext), copy: 'text', getBlob: () => blob, ...extra });
+  }
+  return createSaveBar({ name, getBlob: () => blob, ...extra });
 }

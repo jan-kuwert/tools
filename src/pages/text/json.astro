@@ -24,15 +24,15 @@ import ToolShell from '../../components/ToolShell.astro';
     <div class="io-head">
       <label for="json-out">Output</label>
       <span class="muted" data-sizes></span>
-      <button class="btn" type="button" data-copy>Copy</button>
-      <button class="btn btn-primary" type="button" data-download>Download</button>
     </div>
     <textarea id="json-out" readonly spellcheck="false"></textarea>
+    <div class="io-save" data-save></div>
   </section>
 </ToolShell>
 
 <style>
   .io { margin-bottom: 1rem; }
+  .io-save { margin-top: 0.75rem; max-width: 32rem; margin-left: auto; }
   .io-head { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.5rem; }
   .io-head label { font-weight: 600; font-size: 0.92rem; margin-right: auto; }
   .io-head .muted { font-size: 0.88rem; font-variant-numeric: tabular-nums; }
@@ -40,7 +40,7 @@ import ToolShell from '../../components/ToolShell.astro';
 
 <script>
   import { formatJson, jsonError } from '../../lib/json';
-  import { formatBytes, saveFile, sniff } from '../../lib/tool';
+  import { createSaveBar, formatBytes, sniff, textTypes } from '../../lib/tool';
 
   const MAX = 50 * 1024 * 1024;
   const INDENTS: Record<string, string> = { '2': '  ', '4': '    ', tab: '\t' };
@@ -53,6 +53,8 @@ import ToolShell from '../../components/ToolShell.astro';
   const status = $('[data-status]');
   let baseName = 'data';
   let result: { blob: Blob; name: string } | undefined;
+  const save = createSaveBar({ name: 'data.json', types: textTypes('json'), copy: 'text', getBlob: () => result!.blob });
+  $('[data-save]').append(save.el);
 
   const setStatus = (kind: 'idle' | 'working' | 'done' | 'error', text: string) => {
     status.dataset.kind = kind;
@@ -71,6 +73,7 @@ import ToolShell from '../../components/ToolShell.astro';
     const out = formatJson(text, minify ? '' : INDENTS[String(new FormData(form).get('indent'))]);
     result = { blob: new Blob([out], { type: 'application/json' }), name: `${baseName}${minify ? '.min' : ''}.json` };
     output.value = out;
+    save.setName(result.name, true);
     $('[data-sizes]').textContent = `${formatBytes(new Blob([text]).size)} → ${formatBytes(result.blob.size)}`;
     outPanel.hidden = false;
     setStatus('done', minify ? 'Valid JSON, minified.' : 'Valid JSON, formatted.');
@@ -91,13 +94,4 @@ import ToolShell from '../../components/ToolShell.astro';
     outPanel.hidden = true;
     setStatus('idle', `Opened ${file.name} (${formatBytes(file.size)}).`);
   });
-  $('[data-copy]').addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(output.value);
-      setStatus('done', 'Copied to clipboard.');
-    } catch {
-      setStatus('error', 'Copy failed. Select the output and copy it manually.');
-    }
-  });
-  $('[data-download]').addEventListener('click', () => result && void saveFile(result.blob, result.name));
 </script>

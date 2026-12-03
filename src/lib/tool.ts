@@ -1,8 +1,8 @@
 // Shared client runtime for file-based tools rendered by ToolShell.astro.
 
-import { saveFile } from './save.ts';
+import { saveBarFor } from './save.ts';
 
-export { downloadBlob, hasOutputs, publishOutput, saveFile } from './save.ts';
+export { createSaveBar, downloadBlob, hasOutputs, publishOutput, saveBarFor, textTypes, type SaveBar } from './save.ts';
 
 export interface Result {
   name: string;
@@ -204,12 +204,12 @@ export function createTool(opts: ToolOptions): { files: () => File[]; setFiles(f
         { className: 'result' },
         ...(preview ? [preview] : []),
         el('div', { className: 'result-body' }, el('p', { className: 'result-name', textContent: r.name }), meta, ...(r.note ? [el('p', { className: 'result-note', textContent: r.note })] : [])),
-        el('button', { type: 'button', className: 'btn btn-primary', textContent: 'Download', onclick: () => void saveFile(r.blob, r.name) }),
+        saveBarFor(r.blob, r.name).el,
       );
     });
     results.append(el('h2', { textContent: items.length === 1 ? 'Result' : `${items.length} results` }), el('ul', { className: 'result-list' }, ...cards));
     results.hidden = false;
-    results.querySelector<HTMLElement>('button.btn')?.focus();
+    results.querySelector<HTMLElement>('.save-bar .btn-primary')?.focus();
   };
 
   runBtn.onclick = async () => {
