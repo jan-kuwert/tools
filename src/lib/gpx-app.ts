@@ -1,7 +1,7 @@
 // GPX app (src/pages/gpx/index.astro): track list, canvas map and profile, inspector with edits, clean-up, merge and export.
 // The map is a Web-Mercator canvas with a graticule, scale bar and north arrow. A background map (OpenStreetMap or
 // Esri satellite tiles) is opt-in only: those servers see the viewed area, so nothing loads until the user picks one.
-import { downloadBlob, el, UserError } from './tool';
+import { el, saveFile, UserError } from './tool';
 import {
   count,
   cut,
@@ -1386,7 +1386,7 @@ export function initGpxApp(): void {
         activeId = it.id;
       }, `Merged ${tk.length} tracks into “${t.name || 'Untitled'}”.`);
     },
-    combine: () => exportItems(tickedItems(), false),
+    combine: () => void exportItems(tickedItems(), false),
   };
   for (const [k, fn] of Object.entries(selAction)) act(k).addEventListener('click', fn);
 
@@ -1507,9 +1507,9 @@ export function initGpxApp(): void {
     const a = active();
     return a ? [a] : [];
   }
-  function exportItems(group: Item[], each: boolean) {
+  async function exportItems(group: Item[], each: boolean) {
     if (!group.length) return;
-    const write = (g: Item[]) => {
+    const write = async (g: Item[]) => {
       const text = serializeGpx({
         name: g.length === 1 ? g[0].t.name : '',
         desc: '',
@@ -1518,13 +1518,14 @@ export function initGpxApp(): void {
         tracks: g.map((i) => i.t),
       });
       const name = fileName(g.length === 1 ? g[0].t.name : 'tracks');
-      downloadBlob(new Blob([text], { type: 'application/gpx+xml' }), name);
-      return name;
+      return (await saveFile(new Blob([text], { type: 'application/gpx+xml' }), name)) ? name : undefined;
     };
-    const names = each ? group.map((i) => write([i])) : [write(group)];
-    notify(`Exported ${names.join(', ')}.`);
+    const names: (string | undefined)[] = [];
+    for (const g of each ? group.map((i) => [i]) : [group]) names.push(await write(g));
+    const saved = names.filter(Boolean);
+    if (saved.length) notify(`Exported ${saved.join(', ')}.`);
   }
-  exportBtn.addEventListener('click', () => exportItems(exportList(), eachBox.checked));
+  exportBtn.addEventListener('click', () => void exportItems(exportList(), eachBox.checked));
   root.querySelector('.gx-export')!.addEventListener('change', () => renderInspector());
 
   // ---------- Toolbar, files, keys ----------
@@ -1591,7 +1592,7 @@ export function initGpxApp(): void {
     const key = e.key.toLowerCase();
     if (mod && !e.altKey && key === 's') {
       e.preventDefault();
-      exportItems(exportList(), eachBox.checked);
+      void exportItems(exportList(), eachBox.checked);
     } else if (typing) return;
     else if (mod && ((key === 'z' && e.shiftKey) || key === 'y')) {
       e.preventDefault();

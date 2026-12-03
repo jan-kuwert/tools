@@ -40,7 +40,7 @@ import ToolShell from '../../components/ToolShell.astro';
 
 <script>
   import { formatJson, jsonError } from '../../lib/json';
-  import { downloadBlob, formatBytes, sniff } from '../../lib/tool';
+  import { formatBytes, saveFile, sniff } from '../../lib/tool';
 
   const MAX = 50 * 1024 * 1024;
   const INDENTS: Record<string, string> = { '2': '  ', '4': '    ', tab: '\t' };
@@ -99,5 +99,5 @@ import ToolShell from '../../components/ToolShell.astro';
       setStatus('error', 'Copy failed. Select the output and copy it manually.');
     }
   });
-  $('[data-download]').addEventListener('click', () => result && downloadBlob(result.blob, result.name));
+  $('[data-download]').addEventListener('click', () => result && void saveFile(result.blob, result.name));
 </script>

@@ -4,7 +4,7 @@ import { Gunzip, Gzip, Unzip, UnzipInflate } from 'fflate';
 import { archiveFiles, createZip, safeEntryName } from './archive';
 import { renameOne, splitExt, ymd, type RenameOpts } from './rename';
 import { runSevenZip } from './sevenzip';
-import { downloadBlob, el, formatBytes, setDial, sniff, throwIfAborted, UserError } from './tool';
+import { el, formatBytes, saveFile, setDial, sniff, throwIfAborted, UserError } from './tool';
 
 type Sniffed = 'jpeg' | 'png' | 'webp' | 'pdf' | 'gzip' | 'zip' | '7z' | 'rar' | 'xz' | 'bz2' | 'tar' | 'iso' | 'cab' | 'unknown';
 type Panel = 'rename' | 'archive';
@@ -485,8 +485,10 @@ export function initFilesApp(): void {
       blob = new Blob([res.data], { type: fmt === '7z' ? 'application/x-7z-compressed' : 'application/zip' });
     }
     throwIfAborted(signal);
-    downloadBlob(blob, name);
-    say(`Created ${name}${password ? ' (encrypted)' : ''} from ${plural(list.length)}: ${formatBytes(total)} → ${formatBytes(blob.size)}.`, 'ok');
+    setBusyText('Choose a file name…');
+    const choice = await saveFile(blob, name);
+    if (!choice) return say('Cancelled.');
+    say(`Created ${name}${password ? ' (encrypted)' : ''} from ${plural(list.length)}: ${formatBytes(total)} → ${formatBytes(blob.size)}.${choice === 'copy' ? ' Copied to Outputs.' : ''}`, 'ok');
   }
 
   /** Streams a file through gzip or gunzip. */
@@ -530,7 +532,9 @@ export function initFilesApp(): void {
       if (list.length !== 1) throw new UserError('Gzip compresses a single file: select exactly one.');
       const blob = await gzipBlob(list[0], true, signal);
       const name = `${list[0].file.name}.gz`;
-      downloadBlob(blob, name);
+      setBusyText('Choose a file name…');
+      const choice = await saveFile(blob, name);
+      if (!choice) return say('Cancelled.');
       return say(`Compressed ${list[0].file.name} → ${name}: ${formatBytes(list[0].file.size)} → ${formatBytes(blob.size)}.`, 'ok');
     }
     const level = Number(checked(archiveForm, fmt === '7z' ? 'level7' : 'level')) as 0 | 1 | 5 | 6 | 9;
@@ -777,7 +781,7 @@ export function initFilesApp(): void {
     if (!tr || dragged || busy) return;
     const it = byId(Number(tr.dataset.id));
     if (!it) return;
-    if (t.closest('.fl-dl')) return downloadBlob(it.file, it.file.name);
+    if (t.closest('.fl-dl')) return void saveFile(it.file, it.file.name);
     if (t.closest('.fl-rm')) {
       const nextId = Number((tr.nextElementSibling ?? tr.previousElementSibling)?.getAttribute('data-id'));
       remove([it.id]);

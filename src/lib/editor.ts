@@ -20,7 +20,7 @@ import {
 import { readExif } from './metadata';
 import { loadPrefs } from './prefs';
 import { resizable } from './resize';
-import { confirmUpload, downloadBlob, el, formatBytes, setDial, UserError } from './tool';
+import { confirmUpload, el, formatBytes, saveFile, setDial, UserError } from './tool';
 
 export const RATIOS = ['original', 'free', '1:1', '4:5', '3:4', '2:3', '9:16', '16:9', '4:3', '3:2', '21:9', 'custom'] as const;
 /** Pixel sizes apply to the long side. */
@@ -1446,10 +1446,12 @@ export function initImageEditor(): void {
   ui.download.addEventListener('click', () =>
     run(async () => {
       const it = items[cur];
-      setStatus('Preparing download…', 'working');
+      setStatus('Preparing image…', 'working');
       const { blob, note } = await exportBlob(it);
-      downloadBlob(blob, outName(it));
-      setStatus(`Saved ${outName(it)}.${note ? ` ${note}` : ''}`, 'done');
+      setStatus('Choose a name for the image.', 'idle');
+      const choice = await saveFile(blob, outName(it));
+      if (!choice) return setStatus('Cancelled.', 'idle');
+      setStatus(`${choice === 'copy' ? 'Copied to Outputs' : 'Saved'}: ${outName(it)}.${note ? ` ${note}` : ''}`, 'done');
     }),
   );
   ui.downloadAll.addEventListener('click', () =>
@@ -1469,8 +1471,10 @@ export function initImageEditor(): void {
       }
       // Images are already compressed, so store without deflate.
       const zip = zipSync(entries, { level: 0 });
-      downloadBlob(new Blob([zip as BlobPart], { type: 'application/zip' }), 'images.zip');
-      setStatus(`Saved images.zip with ${items.length} images.${failed.length ? ` Metadata could not be kept for ${failed.join(', ')}.` : ''}`, 'done');
+      setStatus('Choose a name for the ZIP.', 'idle');
+      const choice = await saveFile(new Blob([zip as BlobPart], { type: 'application/zip' }), 'images.zip');
+      if (!choice) return setStatus('Cancelled.', 'idle');
+      setStatus(`${choice === 'copy' ? 'Copied to Outputs' : 'Saved'} images.zip with ${items.length} images.${failed.length ? ` Metadata could not be kept for ${failed.join(', ')}.` : ''}`, 'done');
     }),
   );
 

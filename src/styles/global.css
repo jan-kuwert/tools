@@ -285,3 +285,10 @@ dialog form { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top:
 .pane-resizer:focus-visible { outline: none; }
 .pane-resizing, .pane-resizing * { cursor: col-resize !important; user-select: none !important; }
 .pane-resizing iframe { pointer-events: none; }
+
+/* Shared save dialog (src/lib/save.ts): file name, then Download / Copy to Outputs */
+dialog.save-dialog { width: min(92vw, 28rem); }
+.save-dialog h2 { margin: 0 0 1rem; }
+.save-dialog input[type='text'] { width: 100%; box-sizing: border-box; }
+.save-hint { margin: 0.6rem 0 0; font-size: 0.85rem; color: var(--muted); }
+.save-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 1.25rem; }

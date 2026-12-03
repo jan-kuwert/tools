@@ -6,7 +6,7 @@ import {
   type Check, type CheckKind, type ColorFormat, type ImportedPalette, type Variant,
 } from './color';
 import { resizable } from './resize';
-import { downloadBlob } from './tool';
+import { saveFile } from './tool';
 
 type EyeDropperCtor = new () => { open(): Promise<{ sRGBHex: string }> };
 
@@ -587,7 +587,7 @@ export function initColorsApp(): void {
     }
   });
   $('[data-download]').addEventListener('click', () => {
-    downloadBlob(new Blob([exportCss()], { type: 'text/css' }), m.file ?? 'theme.css');
+    void saveFile(new Blob([exportCss()], { type: 'text/css' }), m.file ?? 'theme.css');
     msg.textContent = '';
   });
 

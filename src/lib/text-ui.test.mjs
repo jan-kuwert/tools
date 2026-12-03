@@ -39,7 +39,7 @@ function fixture() {
     compareSec: { open: false }, setTools() {}, uniqueName: (name) => name,
     addItem(props) { const item = { ...props, id: items.length + 1 }; items.push(item); return item; },
     openItem(id) { context.sync(); context.active = id; context.shown = id; context.ta.value = context.byId(id).text; },
-    downloadBlob(blob, name) { context.downloaded = { blob, name }; },
+    saveFile(blob, name) { context.downloaded = { blob, name }; },
   });
   panes.forEach((p) => { p.el.hasAttribute = () => context.leader === p; });
   for (const name of ['byId', 'cur', 'curText', 'sync', 'blobOf', 'leads', 'usePane', 'withPane', 'scheduleMd', 'compare', 'applyMode']) {

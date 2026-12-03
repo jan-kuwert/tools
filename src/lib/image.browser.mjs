@@ -90,6 +90,8 @@ export default async function checkImages() {
   };
   try {
     q('[data-download]').click();
+    await wait(() => document.querySelector('.save-dialog .btn-primary'));
+    document.querySelector('.save-dialog .btn-primary').click();
     await wait(() => captured);
     const bitmap = await createImageBitmap(await captured);
     const canvas = document.createElement('canvas');

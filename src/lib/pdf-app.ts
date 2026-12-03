@@ -9,7 +9,7 @@ import type * as PdfJs from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFWorker } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import qpdfWasmUrl from '@neslinesli93/qpdf-wasm/dist/qpdf.wasm?url';
-import { downloadBlob, el, formatBytes, publishOutput, setDial, sniff, throwIfAborted, tick, UserError, type Result } from './tool';
+import { el, formatBytes, saveFile, setDial, sniff, throwIfAborted, tick, UserError, type Result } from './tool';
 import { loadPdf, parseRanges, pdfBlob } from './pdf';
 import { resizable } from './resize';
 
@@ -1627,8 +1627,8 @@ export function initPdfApp(): void {
   async function exportPdf() {
     if (!(await run(exportJob))) return;
     const r = results[0];
-    downloadBlob(r.blob, r.name);
     exportInfo.textContent = `${r.name} · ${formatBytes(r.blob.size)}`;
+    await saveFile(r.blob, r.name);
   }
 
   function showBusy(text: string, cancellable = false) {
@@ -1653,7 +1653,6 @@ export function initPdfApp(): void {
     resultList.replaceChildren(
       ...results.map((r) => {
         const url = URL.createObjectURL(r.blob);
-        publishOutput(r.blob, r.name);
         urls.push(url);
         let delta = '';
         if (r.inputSize) {
@@ -1668,9 +1667,10 @@ export function initPdfApp(): void {
           open.addEventListener('click', () => void addFiles([new File([r.blob], r.name, { type: 'application/pdf' })]));
           actions.append(open);
         }
-        const link = el('a', { className: 'btn btn-primary', href: url, download: r.name, ariaLabel: `Download ${r.name}` });
-        link.append(icon('download'), 'Download');
-        actions.append(link);
+        const save = el('button', { type: 'button', className: 'btn btn-primary', ariaLabel: `Download ${r.name}` });
+        save.append(icon('download'), 'Download');
+        save.addEventListener('click', () => void saveFile(r.blob, r.name));
+        actions.append(save);
         return el('li', {}, el('div', { className: 'pa-res-body' }, el('p', { className: 'pa-res-name', textContent: r.name }), meta, ...(r.note ? [el('p', { className: 'pa-res-note', textContent: r.note })] : [])), actions);
       }),
     );
