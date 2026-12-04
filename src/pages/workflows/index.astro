@@ -347,8 +347,8 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-note { margin: 0; padding: 0.5rem 0.6rem; border: 1px dashed var(--app-line); border-radius: 8px; color: var(--muted); font-size: 0.8rem; }
   /* Run progress: the rail fills down to the step a file has reached, and the step icons show what happens there. */
   .wf-flow { --progress: var(--local); }
-  .wf-flow::after { content: ''; position: absolute; left: 18.5px; top: 20px; width: 3px; height: var(--reach, 0px); border-radius: 2px; opacity: 0; pointer-events: none;
-    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--progress) 30%, white) 50%, transparent) 0 -72px / 100% 72px no-repeat, var(--progress);
+  .wf-flow::after { content: ''; position: absolute; left: 19px; top: 20px; width: 2px; height: var(--reach, 0px); border-radius: 2px; opacity: 0; pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--muted) 50%, transparent) 0 -72px / 100% 72px no-repeat;
     transition: height 0.35s ease-out, opacity 0.6s; }
   .wf-flow[data-flowing]::after { opacity: 1; }
   @media (prefers-reduced-motion: no-preference) { .wf-flow[data-flowing]::after { animation: wf-rail 1.4s ease-in infinite; } }
