@@ -43,6 +43,7 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } 
   const report = (error: unknown) => message(error instanceof Error ? error.message : 'The workflow could not be opened.');
 
   let steps: Step[] = [];
+  let expanded: Step | undefined;
   let group = inputGroups[0];
   let startingType = group.value;
   let finalType = startingType;
@@ -83,6 +84,7 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } 
   }
 
   function render(focusStep?: number, focusSetting = false) {
+    if (focusStep !== undefined) expanded = steps[focusStep];
     list.replaceChildren();
     const picker = document.querySelector<HTMLInputElement>('[data-input]');
     if (picker) picker.accept = fileAccept(startingType);
@@ -114,6 +116,23 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } 
       part('module-icon').append(module.content.cloneNode(true));
       row.style.setProperty('--module-color', `var(--c-${spec.module})`);
       part('number').textContent = `Step ${i + 1} · ${module.dataset.title}`;
+      const summary = part<HTMLButtonElement>('toggle');
+      const body = part('body');
+      body.id = `workflow-step-${i + 1}`;
+      summary.setAttribute('aria-controls', body.id);
+      function updateTitle() {
+        part('action-title').textContent = step.value === undefined ? spec.label : `${spec.label} · ${step.value}`;
+      }
+      updateTitle();
+      summary.setAttribute('aria-expanded', String(expanded === step));
+      body.hidden = expanded !== step;
+      summary.onclick = () => {
+        expanded = body.hidden ? step : undefined;
+        for (const [j, sibling] of Array.from(list.children).entries()) {
+          query(sibling, 'body').hidden = expanded !== steps[j];
+          query(sibling, 'toggle').setAttribute('aria-expanded', String(expanded === steps[j]));
+        }
+      };
       part('route').textContent = `${typeLabel(before)} → ${typeLabel(input)}`;
       part('scope').textContent = spec.batch ? 'Runs once on the whole batch.' : 'Runs separately on each file.';
       const tip = spec.cloud ? 'Cloud: sends files to a server for this step.' : 'Local: runs on your device.';
@@ -191,6 +210,7 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } 
           }
           const changedType = outputType(before, { ...step, value }) !== outputType(before, step);
           step.value = value;
+          updateTitle();
           if (changedType || control instanceof HTMLSelectElement) render(i, true);
           message(changedType ? `Step ${i + 1} now outputs ${typeLabel(outputType(before, step))}.` : '');
         };

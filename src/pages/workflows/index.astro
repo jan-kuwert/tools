@@ -7,14 +7,17 @@ import Base from '../../layouts/Base.astro';
 <Base title="Workflows · Tools" description="Build a reusable workflow to process files individually or together as a batch." wide>
   <header class="workflow-bar">
     <AppBar part="switch" current="workflows" />
+    <button class="ab-btn pane-toggle" type="button" aria-controls="batch-pane" aria-expanded="true" id="toggle-batch"><Icon name="sidebar" />Batch files</button>
     <AppBar part="actions" />
   </header>
   <div class="workspace">
-    <h1>Batch workflows</h1>
-    <p class="intro">Choose your starting format, then add steps to process files individually or together. Your originals stay untouched.</p>
+    <section class="editor" aria-label="Workflow editor">
+    <h1 class="visually-hidden">Batch workflows</h1>
     <WorkflowBuilder />
-    <section class="panel batch" aria-labelledby="batch-title">
-      <h2 id="batch-title">Run on files</h2>
+    </section>
+    <aside id="batch-pane" aria-label="Batch files and results">
+    <section class="batch" aria-labelledby="batch-title">
+      <h2 id="batch-title"><Icon name="files" />Batch files</h2>
       <label class="drop" id="batch-drop">
         <input type="file" data-input multiple aria-label="Choose batch files" aria-describedby="batch-input-hint" />
         <span class="drop-title">Add files or drop them here</span>
@@ -26,21 +29,33 @@ import Base from '../../layouts/Base.astro';
         <button type="button" class="btn" id="cancel-batch" hidden>Cancel</button>
         <button type="button" class="btn" id="clear-batch" hidden>Clear files</button>
       </div>
-      <p class="status" id="batch-status" role="status"></p>
     </section>
-    <section class="panel" id="batch-results" aria-labelledby="results-title" hidden>
+    <section id="batch-results" aria-labelledby="results-title" hidden>
       <h2 id="results-title">Batch results</h2>
       <button type="button" class="btn" id="batch-zip" hidden><Icon name="download" />Download successful files as ZIP</button>
       <ul class="result-list" id="batch-list"></ul>
     </section>
+    </aside>
   </div>
+  <footer class="workflow-status"><Icon name="workflows" /><span id="batch-status" role="status">Ready</span></footer>
 </Base>
 <style>
-  :global(main.wide:has(.workflow-bar)) { width: 100%; padding: 0; }
-  .workflow-bar { display: flex; padding: .5rem .85rem; background: var(--app-bar); border-bottom: 1px solid var(--border); }
-  .workspace { width: min(52rem, calc(100% - 2rem)); margin: clamp(1.5rem, 5vw, 3.5rem) auto 4rem; }
-  .intro { margin: 0 0 1.5rem; color: var(--muted); }
-  .batch { margin-top: 1rem; }
+  :global(main#main:has(.workflow-bar)) { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh; width: 100%; padding: 0; flex: none; }
+  .workflow-bar { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .4rem .6rem .4rem .75rem; background: var(--app-bar); border-bottom: 1px solid var(--app-line); }
+  .pane-toggle[aria-expanded=true] { background: var(--app-selected); color: var(--fg); }
+  .workspace { display: flex; min-height: 0; position: relative; background: var(--app-bg); }
+  .editor, #batch-pane { overflow: auto; overscroll-behavior: contain; min-width: 0; }
+  .editor { flex: 1; padding: clamp(1rem, 2vw, 2rem); }
+  #batch-pane { width: clamp(310px, 30vw, 430px); padding: 1rem; background: var(--app-side); border-left: 1px solid var(--app-line); }
+  .batch h2 { display: flex; gap: .45rem; align-items: center; }
+  .batch .drop { min-height: 0; padding: 1rem; }
+  #batch-results { border-top: 1px solid var(--app-line); margin-top: 1.25rem; padding-top: 1rem; }
+  .workflow-status { display: flex; align-items: center; gap: .5rem; min-height: 28px; padding: .2rem .75rem; background: var(--app-bar); border-top: 1px solid var(--app-line); color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+  .workflow-status .icon { color: var(--accent); }
+  @media(max-width: 720px) {
+    #batch-pane { position: absolute; inset: 0; width: 100%; border-left: 0; z-index: 1; }
+    .workspace:has(#batch-pane:not([hidden])) .editor { visibility: hidden; }
+  }
   #selection { margin-top: 1rem; }
   #selection summary { cursor: pointer; padding-block: .5rem; }
   #selection ul { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; }
@@ -50,4 +65,14 @@ import Base from '../../layouts/Base.astro';
 <script>
   import { initWorkflowApp } from '../../lib/workflow-app';
   initWorkflowApp();
+  const toggle = document.querySelector<HTMLButtonElement>('#toggle-batch')!;
+  const pane = document.querySelector<HTMLElement>('#batch-pane')!;
+  const compact = matchMedia('(max-width: 720px)');
+  function showBatch(open: boolean) {
+    pane.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+  }
+  toggle.onclick = () => showBatch(!!pane.hidden);
+  compact.onchange = () => showBatch(!compact.matches);
+  showBatch(!compact.matches);
 </script>
