@@ -599,9 +599,10 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     running[0].onfinish = () => leaving === from && settle();
   }
 
-  /** Navigate and, when focus is inside the hub (or a frame), carry it along so it isn't lost in an inert screen. */
+  /** Navigate with a history entry, so Back returns to the previous screen; when focus is inside the hub (or a frame), carry it along so it isn't lost in an inert screen. */
   function go(to: string) {
     const focusInside = hub.contains(document.activeElement) && document.activeElement !== hub;
+    if (to !== active) history.pushState(null, '', hashFor(to) || location.pathname + location.search);
     navigate(to);
     if (focusInside) (to === 'centre' ? hub : frames.get(to)?.el ?? hub).focus({ preventScroll: true });
   }
@@ -634,14 +635,14 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     screens.get(id)!.querySelector('[data-panel]')!.append(rec.el);
   }
 
-  /** Open a screen with a tool's app mode, handing over dropped files. `push`: one history entry (drops only). */
+  /** Open a screen with a tool's app mode, handing over dropped files. `push`: a history entry even when the screen is already open (drops). */
   function openTool(id: string, slug?: string, push = false) {
     if (slug && toolBySlug(slug)?.appMode) selected.set(id, slug);
     else selected.delete(id);
     ensureFrame(id);
     const rec = frames.get(id)!;
     if (rec.loaded) inject(id, rec);
-    if (push) history.pushState({ drop: true }, '', hashFor(id) || location.pathname + location.search);
+    if (push && active === id) history.pushState(null, '', hashFor(id) || location.pathname + location.search);
     if (active !== id) go(id);
     else syncUrl();
   }
@@ -940,7 +941,7 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
   });
 
   // ---------- History ----------
-  // Back/forward (and #links typed into the address bar) move the hub; drops are the only pushed entries.
+  // Back/forward (and #links typed into the address bar) move the hub; screen changes and drops push entries, mode changes replace them.
   function applyHash() {
     const { screen, slug } = fromHash();
     if (screen !== 'centre') {
@@ -951,8 +952,6 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     else ensureFrame(screen);
   }
   addEventListener('popstate', applyHash);
-  // A reload keeps history.state but not the in-memory files.
-  if (history.state) history.replaceState(null, '');
   {
     const { screen, slug } = fromHash();
     if (slug) selected.set(screen, slug);
