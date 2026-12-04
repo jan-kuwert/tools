@@ -12,19 +12,22 @@ const debrisExtensions = (
   'zip 7z rar tar gz tgz xz txz bz2 tbz tbz2 iso cab gpx ' +
   'txt csv tsv log json js mjs cjs jsx ts tsx htm html css scss xml yaml yml toml ini env sh py rb go rs java c h cpp sql md markdown'
 ).split(' ');
-// Upper teeth along the top lip: longest in the middle, clipped by the mouth outline.
-const teeth = Array.from({ length: 11 }, (_, i) => {
-  const w = 688 / 11, x = 24 + i * w, t = (i - 5) / 5, h = 50 + 24 * (1 - t * t);
+// Upper teeth along the top lip, an even number so two sit in the middle: longest there, clipped by the mouth outline.
+const TEETH = 12;
+const teeth = Array.from({ length: TEETH }, (_, i) => {
+  const w = 688 / TEETH, x = 24 + i * w, mid = (TEETH - 1) / 2, t = (i - mid) / mid, h = 50 + 24 * (1 - t * t);
   return `M${x + 3} 20h${w - 6}v${h - 14}q0 14-${(w - 6) / 2} 14t-${(w - 6) / 2}-14Z`;
 }).join('');
+// "jkwrt" in Tilt Warp (the portfolio's display font, SIL OFL) as outlines, so no font file loads for it.
+const signature = 'M163 -576Q163 -576 163 -576Q163 -576 163 -576Q134 -576 110.5 -590Q87 -604 73 -627Q59 -650 59 -678Q59 -706 73 -728.5Q87 -751 110.5 -765Q134 -779 163 -779Q191 -779 214.5 -765Q238 -751 252 -728.5Q266 -706 266 -678Q266 -650 252 -627Q238 -604 214.5 -590Q191 -576 163 -576ZM80 -32Q80 -152 80 -274.5Q80 -397 80 -517Q121 -517 163 -517Q205 -517 245 -517Q245 -394 245 -268Q245 -142 245 -19Q245 65 213.5 109.5Q182 154 125.5 166Q69 178 -8 166Q-8 131 -8 94.5Q-8 58 -8 23Q40 33 60 21Q80 9 80 -32Z M363 0Q363 -181 363 -365Q363 -549 363 -730Q404 -730 446 -730Q488 -730 528 -730Q528 -632 528 -531Q528 -430 528 -332Q564 -378 600 -424.5Q636 -471 672 -517Q720 -517 768.5 -517Q817 -517 865 -517Q818 -458 769.5 -398Q721 -338 674 -279Q724 -210 774.5 -139.5Q825 -69 874 0Q825 0 776 0Q727 0 678 0Q641 -53 603 -107.5Q565 -162 528 -215Q528 -162 528 -107.5Q528 -53 528 0Q488 0 446 0Q404 0 363 0Z M1034 0Q995 -128 955.5 -258.5Q916 -389 877 -517Q918 -517 960.5 -517Q1003 -517 1044 -517Q1064 -447 1084.5 -375.5Q1105 -304 1124 -234Q1141 -304 1158.5 -375.5Q1176 -447 1192 -517Q1227 -517 1262.5 -517Q1298 -517 1333 -517Q1350 -447 1367.5 -374.5Q1385 -302 1401 -231Q1421 -302 1441.5 -374.5Q1462 -447 1481 -517Q1522 -517 1563.5 -517Q1605 -517 1645 -517Q1606 -389 1566.5 -258.5Q1527 -128 1488 0Q1448 0 1407 0Q1366 0 1326 0Q1310 -62 1293.5 -125Q1277 -188 1261 -249Q1245 -188 1228.5 -125Q1212 -62 1196 0Q1156 0 1115 0Q1074 0 1034 0Z M1703 0Q1703 -128 1703 -258.5Q1703 -389 1703 -517Q1744 -517 1786 -517Q1828 -517 1868 -517Q1868 -510 1868 -503Q1868 -496 1868 -489Q1899 -511 1938 -522Q1977 -533 2023 -528Q2023 -488 2023 -447Q2023 -406 2023 -366Q1944 -377 1906 -352.5Q1868 -328 1868 -273Q1868 -206 1868 -137Q1868 -68 1868 0Q1828 0 1786 0Q1744 0 1703 0Z M2152 0Q2152 -92 2152 -185Q2152 -278 2152 -369Q2132 -369 2111.5 -369Q2091 -369 2071 -369Q2071 -406 2071 -443Q2071 -480 2071 -517Q2091 -517 2111.5 -517Q2132 -517 2152 -517Q2152 -552 2152 -586.5Q2152 -621 2152 -655Q2193 -655 2235 -655Q2277 -655 2317 -655Q2317 -621 2317 -586.5Q2317 -552 2317 -517Q2340 -517 2364 -517Q2388 -517 2411 -517Q2411 -480 2411 -443Q2411 -406 2411 -369Q2388 -369 2364 -369Q2340 -369 2317 -369Q2317 -278 2317 -185Q2317 -92 2317 0Q2277 0 2235 0Q2193 0 2152 0Z';
 ---
 <Base title="Tools · fast, private file tools" wide>
 <div class="home" data-at="centre">
   <header class="topbar">
     <div class="tb-acts">
-      <a class="tb-btn" href={href('privacy')} title="How your files are handled"><Icon name="shield" /><span class="tb-label">Privacy</span></a>
-      <button class="tb-btn" type="button" data-outputs-open aria-haspopup="dialog" aria-label="Outputs" title="Outputs"><Icon name="download" /><span class="tb-label">Outputs</span><span class="out-count" data-out-count hidden></span></button>
-      <button class="tb-btn" type="button" data-settings-open aria-haspopup="dialog" aria-label="Settings" title="Settings"><Icon name="settings" /></button>
+      <button class="tb-btn" type="button" data-outputs-open aria-haspopup="dialog" aria-label="Outputs, 0 files" title="Outputs"><Icon name="outputs" /><span class="tb-label">Outputs</span><span class="out-count" data-out-count data-empty>0</span></button>
+      <a class="tb-btn" href={href('privacy')} aria-label="Privacy" title="Privacy: how your files are handled"><Icon name="shield" /><span class="tb-label">Privacy</span></a>
+      <button class="tb-btn" type="button" data-settings-open aria-haspopup="dialog" aria-label="Settings" title="Settings"><Icon name="settings" /><span class="tb-label">Settings</span></button>
     </div>
   </header>
 
@@ -91,12 +94,25 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
               </article>
             ))}
           </div>
+        </section>
+        <footer class="hub-foot">
+          {/* Large "jkwrt" behind the footer, fading in from the top and cut off at the bottom edge. It links to jkwrt.de;
+              the text link below is the accessible one, so this copy is hidden from assistive tech and skipped by Tab. */}
+          <a class="hub-foot-mark" href="https://jkwrt.de" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true" data-foot-mark>
+            <svg viewBox="-8 -779 2419 957">
+              <defs><linearGradient id="hub-foot-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity="0" /><stop offset="1" stop-color="currentColor" stop-opacity="0.16" /></linearGradient></defs>
+              <g class="hub-foot-glyphs" fill="url(#hub-foot-fade)"><path id="hub-foot-word" d={signature} /></g>
+            </svg>
+            {/* The same word without the fade, shown only in a circle around the pointer. */}
+            <svg class="hub-foot-lit" viewBox="-8 -779 2419 957"><use href="#hub-foot-word" fill="currentColor" fill-opacity="0.26" /></svg>
+          </a>
           <dl class="cats-legend">
             <div><dt><Icon name={modes.local.icon} />{modes.local.name}</dt><dd>Every tool runs in your browser and uploads nothing, unless it is marked:</dd></div>
             <div><dt><Icon name={modes.cloud.icon} />{modes.cloud.name}</dt><dd>{modes.cloud.tip}</dd></div>
           </dl>
-          <p class="cats-more"><a class="btn" href={href('privacy')}><Icon name="shield" />Privacy: how we handle your files</a></p>
-        </section>
+          <p class="cats-more"><a class="btn" href={href('privacy')} target="_blank" rel="noopener"><Icon name="shield" />Privacy: how we handle your files</a></p>
+          <p class="hub-foot-line">Made by <a href="https://jkwrt.de" target="_blank" rel="noopener">jkwrt</a></p>
+        </footer>
       </div>
     </section>
 
@@ -190,6 +206,7 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     min-width: 1.25rem; height: 1.25rem; padding: 0 0.35rem; border-radius: 999px; background: var(--accent); color: var(--accent-fg);
     font-size: 0.72rem; font-weight: 700; line-height: 1.25rem; text-align: center; font-variant-numeric: tabular-nums;
   }
+  .out-count[data-empty] { background: var(--app-hover); color: var(--muted); }
   .out-count.pulse { animation: out-pulse 0.5s ease-out; }
   @keyframes out-pulse { 40% { transform: scale(1.35); } }
   @media (prefers-reduced-motion: reduce) { .out-count.pulse { animation: none; } }
@@ -303,12 +320,34 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
   .cc-text { display: grid; flex: 1; min-width: 0; line-height: 1.35; text-align: left; }
   .cc-text strong { font-size: 0.92rem; font-weight: 600; }
   .cc-text small { color: var(--muted); font-size: 0.8rem; }
-  .cats-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem 2rem; margin: 1.5rem 0 0; font-size: 0.85rem; color: var(--muted); }
+  .cats-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem 2rem; margin: 0; font-size: 0.85rem; color: var(--muted); }
   .cats-legend div { display: flex; align-items: center; gap: 0.5rem; }
   .cats-legend dt { display: flex; align-items: center; gap: 0.35rem; font-weight: 600; color: var(--fg); }
   .cats-legend .icon svg { width: 16px; height: 16px; color: var(--muted); }
   .cats-legend dd { margin: 0; }
   .cats-more { margin: 1.25rem 0 0; text-align: center; }
+  /* Height is about 70% of the letters, so their lower part is cut off by the bottom edge. */
+  .hub-foot {
+    /* clip (not hidden) keeps aspect-ratio a minimum, so narrow screens still fit the text. */
+    position: relative; overflow: clip; flex: none; display: flex; flex-direction: column; justify-content: flex-end;
+    width: min(100%, 74rem); aspect-ratio: 2419 / 670; margin: 3rem auto -3.5rem; color: var(--fg);
+  }
+  /* Footer content sits above the letters; only its own links take the pointer, so the letters stay clickable around them. */
+  .hub-foot > :not(.hub-foot-mark) { position: relative; pointer-events: none; }
+  .hub-foot :is(dl, p) a { pointer-events: auto; }
+  /* Only the letter shapes take the pointer: hover, flashlight and link start on a glyph, not on the empty box around it. */
+  .hub-foot-mark { position: absolute; left: 0; bottom: 0; width: 100%; transform: translateY(30%); color: inherit; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+  .hub-foot-mark svg { display: block; width: 100%; height: auto; pointer-events: none; }
+  .hub-foot-glyphs { pointer-events: visiblePainted; cursor: pointer; }
+  .hub-foot-lit {
+    position: absolute; inset: 0; opacity: 0; transition: opacity 0.2s;
+    mask-image: radial-gradient(circle 7rem at var(--fx, 50%) var(--fy, 50%), #000 25%, transparent);
+  }
+  .hub-foot-lit * { pointer-events: none; }
+  .hub-foot-mark:hover .hub-foot-lit { opacity: 1; }
+  .hub-foot-line { margin: 2.5rem 0 0; padding: 0.5rem 0 0.75rem; border-top: 1px solid var(--border); text-align: center; font-size: 0.75rem; color: var(--muted); }
+  .hub-foot-line a { color: var(--fg); text-decoration: none; }
+  .hub-foot-line a:hover, .hub-foot-line a:focus-visible { text-decoration: underline; }
 
   /* Category screens: the app fills the screen below the header. */
   .cat-body { position: absolute; inset: 0; overflow: clip; }
@@ -395,6 +434,13 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     if (!d.open) d.showModal();
   }
   $('[data-all-tools]').addEventListener('click', () => $('#all-tools').scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth' }));
+  // Footer letters: the unfaded copy follows the pointer like a flashlight.
+  const mark = $('[data-foot-mark]');
+  mark.addEventListener('pointermove', (e) => {
+    const r = mark.getBoundingClientRect();
+    mark.style.setProperty('--fx', `${e.clientX - r.left}px`);
+    mark.style.setProperty('--fy', `${e.clientY - r.top}px`);
+  });
   for (const b of document.querySelectorAll('[data-settings-open]')) b.addEventListener('click', () => open(settings));
   for (const b of document.querySelectorAll('[data-outputs-open]')) b.addEventListener('click', () => open(outputs));
   for (const d of dialogs) {
@@ -417,9 +463,10 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
   function renderOutputs() {
     const total = items.reduce((n, o) => n + o.blob.size, 0);
     for (const c of document.querySelectorAll<HTMLElement>('[data-out-count]')) {
-      c.hidden = !items.length;
+      c.toggleAttribute('data-empty', !items.length);
       c.textContent = String(items.length);
     }
+    $('[data-outputs-open]').ariaLabel = `Outputs, ${items.length} ${items.length === 1 ? 'file' : 'files'}`;
     for (const r of frames.values()) r.el.contentWindow?.postMessage({ type: 'tools:outputs', count: items.length }, location.origin);
     $('[data-out-total]').textContent = items.length ? `· ${items.length} · ${formatBytes(total)}` : '';
     $<HTMLButtonElement>('[data-out-all]').disabled = $<HTMLButtonElement>('[data-out-clear]').disabled = !items.length;

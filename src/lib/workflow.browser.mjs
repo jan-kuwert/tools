@@ -10,8 +10,7 @@ export default async function checkWorkflow() {
     }
   };
   function add(id) {
-    q('[data-next]').value = id;
-    q('[data-add]').click();
+    q(`[data-next] [data-value="${id}"]`).click();
   }
   function choose(selector, files) {
     const dt = new DataTransfer();
@@ -20,6 +19,9 @@ export default async function checkWorkflow() {
     input.files = dt.files;
     input.dispatchEvent(new Event('change'));
   }
+  assert(q('[data-category]').value === 'any', 'A new workflow should start with Any file');
+  q('[data-category]').value = 'image';
+  q('[data-category]').dispatchEvent(new Event('change'));
   add('resize');
   let width = q('[data-setting] input');
   const initialWidth = width.value;
@@ -62,8 +64,10 @@ export default async function checkWorkflow() {
   assert(q('[data-steps] [data-action-title]').textContent.endsWith('24'), 'Step row should show its setting');
   add('rotate');
   add('toPdf');
-  const choices = [...q('[data-next]').options].map(o => o.value);
-  assert(choices.includes('rotatePdf') && choices.includes('splitPdf') && !choices.includes('resize'), 'Next actions should follow the PDF output');
+  const listed = [...q('[data-next]').querySelectorAll('[role="option"]')].map(o => o.dataset.value);
+  const groups = [...q('[data-next]').querySelectorAll('.wf-optgroup-head')].map(h => h.textContent.trim());
+  assert(listed.includes('rotatePdf') && listed.includes('splitPdf') && !listed.includes('resize'), 'Next actions should follow the PDF output');
+  assert(groups.length === new Set(groups).size, 'Each app appears once');
   add('rotatePdf');
   const errors = () => q('[data-steps]').querySelectorAll('li[data-error]').length;
   q('[data-steps] li:nth-child(3) [data-up]').click();

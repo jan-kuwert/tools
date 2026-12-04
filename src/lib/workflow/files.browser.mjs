@@ -11,7 +11,7 @@ export default async function checkEncryptedRoundTrip() {
   const choose = (select, value) => { select.value = value; select.dispatchEvent(new Event('change')); };
   choose(q('[data-category]'), 'any');
   for (const id of ['sevenZip', 'extract']) {
-    choose(q('[data-next]'), id); q('[data-add]').click();
+    q(`[data-next] [data-value="${id}"]`).click();
     if (id === 'sevenZip') choose(q('[data-setting] select'), 'Encrypted (AES-256)');
   }
   const files = new DataTransfer();

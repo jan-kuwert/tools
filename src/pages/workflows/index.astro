@@ -107,10 +107,9 @@ const cat = categories.find((c) => c.id === 'workflows')!;
                       <button class="wf-ib" type="button" data-add-close aria-label="Close" title="Close (Esc)"><Icon name="xmark" /></button>
                     </div>
                     <p class="wf-help" data-empty>Choose what should happen to your files first. Each step offers only actions that fit the file type from the step before.</p>
-                    <div class="wf-add-row">
-                      <span class="wf-search"><Icon name="search" /><input type="text" enterkeyhint="search" data-search placeholder="Search actions" aria-label="Search actions" aria-controls="workflow-next" /></span>
-                      <select id="workflow-next" data-next aria-labelledby="workflow-next-label"></select>
-                      <button class="wf-btn wf-primary" type="button" data-add><Icon name="plus" /><span>Add</span></button>
+                    <div class="wf-combo">
+                      <span class="wf-search"><Icon name="search" /><input type="text" role="combobox" enterkeyhint="go" autocomplete="off" data-search placeholder="Search or pick an action" aria-labelledby="workflow-next-label" aria-autocomplete="list" aria-expanded="false" aria-controls="workflow-next" /></span>
+                      <div class="wf-options" id="workflow-next" role="listbox" data-next aria-labelledby="workflow-next-label" hidden></div>
                     </div>
                   </div>
                 </div>
@@ -332,12 +331,24 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-add-open:disabled { opacity: 0.5; cursor: default; }
   .wf-add-picker { flex: 1; display: grid; gap: 0.5rem; min-width: 0; padding: 0.65rem 0.75rem 0.75rem; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--app-line)); border-radius: 12px; background: var(--app-side); box-shadow: var(--shadow); }
   .wf-add-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 28px; }
-  .wf-add-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .wf-search { position: relative; flex: 1 1 10rem; display: flex; }
-  .wf-search .icon { position: absolute; left: 0.5rem; top: 50%; translate: 0 -50%; color: var(--muted); pointer-events: none; }
+  .wf-combo { position: relative; }
+  .wf-search { position: relative; display: flex; }
+  .wf-search .icon { position: absolute; left: 0.6rem; top: 50%; translate: 0 -50%; color: var(--muted); pointer-events: none; }
   .wf-search .icon svg { width: 15px; height: 15px; }
-  .wf .wf-search input { width: 100%; padding-left: 1.8rem; }
-  .wf-add-row select { flex: 2 1 14rem; }
+  .wf .wf-search input { width: 100%; height: 36px; padding-left: 2rem; }
+  /* Action list under the search field: one coloured group per app, a line between groups. */
+  .wf-options {
+    position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; max-height: min(24rem, 55vh); overflow-y: auto; overscroll-behavior: contain;
+    padding: 0.3rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.35);
+  }
+  .wf-optgroup + .wf-optgroup { margin-top: 0.3rem; padding-top: 0.3rem; border-top: 1px solid var(--app-line); }
+  .wf-optgroup-head { display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.5rem 0.2rem; color: var(--module-color); font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+  .wf .wf-optgroup-head .icon svg { width: 14px; height: 14px; }
+  .wf-opt { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.4rem 0.5rem 0.4rem 1.6rem; border-radius: 7px; cursor: pointer; }
+  .wf-opt small { flex: none; color: var(--muted); font-size: 0.75rem; }
+  .wf-opt:hover { background: var(--app-hover); }
+  .wf-opt[aria-selected='true'] { background: color-mix(in srgb, var(--module-color) 16%, transparent); box-shadow: inset 3px 0 0 var(--module-color); }
+  .wf-opt-empty { padding: 0.5rem; color: var(--muted); }
   .wf-end .wf-card { background: none; }
   .wf[data-view='run'] .wf-end .wf-card { background: var(--surface); }
 

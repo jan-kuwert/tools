@@ -7,7 +7,9 @@ const formatLabels: Record<string, string> = {
 const group = (value: string, label: string, formats: string[]) => ({
   value, label, formats: formats.map(value => ({ value, label: formatLabels[value] })),
 });
+/** The first group is the default input of a new workflow. */
 export const inputGroups = [
+  group('any', 'Any file', []),
   group('image', 'Images', ['jpeg', 'png', 'webp', 'svg']),
   group('pdf', 'PDF', []),
   group('audio', 'Audio', ['wav', 'mp3', 'ogg', 'opus', 'm4a', 'aac', 'flac', 'webm']),
@@ -15,7 +17,6 @@ export const inputGroups = [
   group('text', 'Text & code', ['txt', 'json', 'js', 'markdown', 'css', 'html']),
   group('gpx', 'GPX tracks', []),
   group('css', 'Color themes (CSS)', []),
-  group('any', 'Any file', []),
 ];
 export const typeLabel = (t: string) => formatLabels[t] ?? inputGroups.find(g => g.value === t)?.label ?? t;
 export const knownType = (t: string) => Object.hasOwn(formatLabels, t) || inputGroups.some(g => g.value === t);

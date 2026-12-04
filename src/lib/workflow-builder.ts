@@ -72,7 +72,7 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
   const kind = el<HTMLSelectElement>('kind');
   const list = el<HTMLOListElement>('steps');
   const template = el<HTMLTemplateElement>('row');
-  const next = el<HTMLSelectElement>('next');
+  const next = el('next');
   const search = el<HTMLInputElement>('search');
   const addOpen = el<HTMLButtonElement>('add-open');
   const addPicker = el('add-picker');
@@ -88,6 +88,9 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
   };
   const closePicker = () => {
     adding = false;
+    search.value = '';
+    current = 0;
+    updateNext();
     showPicker();
     if (!addOpen.hidden) addOpen.focus();
   };
@@ -250,23 +253,73 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     if (!others.length) return;
     const rest = document.createElement('optgroup');
     rest.label = 'Needs a different file type';
-    rest.append(...others.map(id => new Option(`${actions[id].label} (${modules.get(actions[id].module)!.dataset.title})`, id)));
+    rest.append(...others.map(id => new Option(`${actions[id].label} · needs ${needs(id)}`, id)));
     select.append(rest);
   };
+  // The action picker is one combobox: the search field filters a listbox of actions grouped by app.
+  let shown: ActionId[] = [];
+  let current = 0;
+  const listOpen = () => !next.hidden;
+  const setList = (open: boolean) => {
+    next.hidden = !open || search.disabled;
+    search.setAttribute('aria-expanded', String(!next.hidden));
+  };
+  function highlight(scroll = false) {
+    const options = next.querySelectorAll<HTMLElement>('[role="option"]');
+    options.forEach((o, i) => o.setAttribute('aria-selected', String(i === current)));
+    const option = options[current];
+    if (option) search.setAttribute('aria-activedescendant', option.id);
+    else search.removeAttribute('aria-activedescendant');
+    if (scroll) option?.scrollIntoView({ block: 'nearest' });
+  }
+  /** One group per app in catalogue order, headed by its icon and colour. */
+  const optionGroups = (ids: ActionId[]) => {
+    const groups = new Map<string, HTMLElement>();
+    for (const id of ids) {
+      const { module, label, batch } = actions[id];
+      if (!groups.has(module)) {
+        const group = document.createElement('div');
+        group.className = 'wf-optgroup';
+        group.setAttribute('role', 'group');
+        group.style.setProperty('--module-color', `var(--c-${module})`);
+        const head = document.createElement('div');
+        head.className = 'wf-optgroup-head';
+        head.id = `wf-og-${module}`;
+        head.append(modules.get(module)!.content.cloneNode(true), modules.get(module)!.dataset.title!);
+        group.setAttribute('aria-labelledby', head.id);
+        group.append(head);
+        groups.set(module, group);
+      }
+      const option = document.createElement('div');
+      option.className = 'wf-opt';
+      option.id = `wf-opt-${id}`;
+      option.dataset.value = id;
+      option.setAttribute('role', 'option');
+      option.textContent = label;
+      if (batch) option.append(Object.assign(document.createElement('small'), { textContent: 'whole batch' }));
+      groups.get(module)!.append(option);
+    }
+    return [...groups.values()];
+  };
   function updateNext() {
-    const previous = next.value;
     const words = search.value.toLowerCase().trim().split(/\s+/);
-    fillActions(next, choicesFor(finalType).filter(id => {
+    const matches = (id: ActionId) => {
       const a = actions[id];
       const text = `${a.label} ${modules.get(a.module)!.dataset.title} ${a.batch ? 'whole batch' : 'each file'} ${a.cloud ? 'cloud' : 'local'}`.toLowerCase();
       return words.every(word => text.includes(word));
-    }));
-    const noMatches = !next.options.length;
-    if (noMatches) next.add(new Option('No matching actions', ''));
-    else if ([...next.options].some(option => option.value === previous)) next.value = previous;
+    };
+    // Only actions that can take the current file type are offered.
+    const groups = optionGroups(choicesFor(finalType).filter(matches));
+    const empty = Object.assign(document.createElement('div'), { className: 'wf-opt-empty', textContent: 'No matching actions' });
+    next.replaceChildren(...(groups.length ? groups : [empty]));
+    // Keyboard order follows the list as shown.
+    shown = Array.from(next.querySelectorAll<HTMLElement>('[role="option"]'), o => o.dataset.value as ActionId);
+    current = Math.min(current, Math.max(0, shown.length - 1));
+    highlight();
     const maxed = steps.length >= 100;
     el('next-label').textContent = maxed ? 'Step limit reached (100)' : `Next action for ${typeLabel(finalType)}`;
-    next.disabled = el<HTMLButtonElement>('add').disabled = maxed || noMatches;
+    search.disabled = maxed;
+    if (maxed) setList(false);
   }
 
   function summarize() {
@@ -365,7 +418,7 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
       const row = selected ? list.children[steps.indexOf(selected)] : undefined;
       const target = focus === 'row' ? row?.querySelector<HTMLElement>('[data-select]')
         : focus === 'edit' ? edit : setting.querySelector<HTMLElement>('input, select');
-      (target ?? (addPicker.hidden ? addOpen : next)).focus();
+      (target ?? (addPicker.hidden ? addOpen : search)).focus();
     }
   }
 
@@ -472,12 +525,35 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
   }
 
   search.oninput = () => {
+    current = 0;
     updateNext();
-    const n = next.value ? next.options.length : 0;
-    message(search.value.trim() ? `${n} matching ${n === 1 ? 'action' : 'actions'}.` : '');
+    setList(true);
+    message(search.value.trim() ? `${shown.length} matching ${shown.length === 1 ? 'action' : 'actions'}.` : '');
   };
+  search.onfocus = () => setList(true);
+  search.onclick = () => setList(true);
+  search.onblur = () => setList(false);
   search.onkeydown = e => {
-    if (e.key === 'Enter') { e.preventDefault(); el<HTMLButtonElement>('add').click(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (listOpen() && shown.length) current = (current + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length;
+      setList(true);
+      highlight(true);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (listOpen() && shown[current]) addStep(shown[current]);
+      else setList(true);
+    } else if (e.key === 'Escape' && listOpen()) {
+      e.preventDefault();
+      e.stopPropagation();
+      setList(false);
+    }
+  };
+  // Keep focus in the search field while picking with the pointer.
+  next.onpointerdown = e => e.preventDefault();
+  next.onclick = e => {
+    const id = (e.target as Element).closest<HTMLElement>('[role="option"]')?.dataset.value as ActionId | undefined;
+    if (id) addStep(id);
   };
   name.onchange = commit;
   category.onchange = () => {
@@ -500,16 +576,18 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
   addPicker.onkeydown = e => {
     if (e.key === 'Escape' && steps.length) { e.preventDefault(); closePicker(); }
   };
-  el('add').onclick = () => {
-    if (steps.length >= 100 || !actions[next.value]) return;
-    selected = newStep(next.value);
+  function addStep(id: ActionId) {
+    if (steps.length >= 100) return;
+    selected = newStep(id);
     steps.push(selected);
     search.value = '';
+    current = 0;
     adding = true;
     render();
-    next.focus();
+    search.focus();
+    setList(false);
     message(`Added step ${steps.length}: ${actions[selected.action].label}.`);
-  };
+  }
   const open = (r: Recipe) => {
     name.value = r.name;
     group = groupOf(r.input);
