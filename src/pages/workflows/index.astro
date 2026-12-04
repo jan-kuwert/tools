@@ -132,6 +132,20 @@ const cat = categories.find((c) => c.id === 'workflows')!;
         <span class="wf-msg" id="batch-status" data-notice role="status" aria-live="polite"></span>
       </footer>
 
+      <div class="wf-toast" data-toast aria-hidden="true" hidden></div>
+
+      <dialog class="wf-dlg" data-warn aria-labelledby="wf-warn-title" aria-describedby="wf-warn-text">
+        <form method="dialog">
+          <h2 id="wf-warn-title"><Icon name="warning" /><span data-warn-title></span></h2>
+          <p id="wf-warn-text" data-warn-text></p>
+          <ul class="wf-warn-list" data-warn-list></ul>
+          <div class="wf-dlg-acts">
+            <button class="btn" value="cancel">Cancel</button>
+            <button class="btn btn-primary" value="ok" data-warn-ok></button>
+          </div>
+        </form>
+      </dialog>
+
       <template data-row>
         <li class="wf-node wf-step">
           <span class="wf-dot" data-module-icon></span>
@@ -311,6 +325,18 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-result-list li { display: grid; gap: 0.4rem; padding: 0.55rem 0.6rem; border: 1px solid var(--app-line); border-radius: 8px; background: var(--surface); font-size: 0.8rem; overflow-wrap: anywhere; }
   .wf-result-list li[data-kind='error'] { color: var(--error); }
   .wf-result-list .wf-from { color: var(--muted); }
+
+  .wf-toast { position: absolute; left: 50%; bottom: 40px; z-index: 35; translate: -50% 0; max-width: calc(100% - 2rem); padding: 0.5rem 0.9rem; border-radius: 9px; background: var(--fg); color: var(--bg); font-weight: 600; box-shadow: 0 8px 24px rgb(0 0 0 / 0.2); pointer-events: none; }
+  .wf-toast[data-kind='warn'] { background: var(--cloud); color: var(--bg); }
+  @media (prefers-reduced-motion: no-preference) { .wf-toast:not([hidden]) { animation: wf-toast 0.18s ease-out; } }
+  @keyframes wf-toast { from { opacity: 0; translate: -50% 6px; } }
+  .wf-dlg { max-width: min(30rem, calc(100vw - 2rem)); }
+  .wf-dlg form { display: grid; gap: 0.75rem; justify-content: stretch; margin: 0; }
+  .wf-dlg h2 { margin: 0; font-size: 1.15rem; }
+  .wf-dlg h2 .icon { color: var(--cloud); }
+  .wf-dlg p { margin: 0; }
+  .wf-warn-list { margin: 0; padding-left: 1.1rem; color: var(--error); font-size: 0.9rem; display: grid; gap: 0.3rem; overflow-wrap: anywhere; }
+  .wf-dlg-acts { display: flex; gap: 0.5rem; justify-content: flex-end; }
 
   @media (max-width: 760px) {
     .wf { height: clamp(520px, calc(100dvh - 2rem), 900px); }

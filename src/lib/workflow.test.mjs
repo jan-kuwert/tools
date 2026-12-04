@@ -15,6 +15,15 @@ test('portable recipe round-trips with its parameters and step order', () => {
   assert.ok(!compatible('image').includes('rotatePdf'));
 });
 
+test('drafts keep mismatched or empty chains for later editing, but still reject unsafe values', () => {
+  const broken = { ...example, input: 'pdf', steps: [...example.steps, { action: 'resize', value: 0 }] };
+  assert.throws(() => parseRecipe(broken), /Step 1/);
+  assert.deepEqual(parseRecipe(broken, { draft: true }), broken);
+  assert.deepEqual(parseRecipe({ ...example, steps: [] }, { draft: true }).steps, []);
+  assert.throws(() => parseRecipe({ ...example, steps: [{ action: 'eval' }] }, { draft: true }), /unknown action/);
+  assert.throws(() => parseRecipe({ ...example, steps: [{ action: 'resize', value: { x: 1 } }] }, { draft: true }), /Step 1/);
+});
+
 test('every hub tool has a reachable workflow action, including both cloud tools', () => {
   const expected = tools.filter(t => t.category !== 'workflows');
   const types = inputGroups.flatMap(g => [g.value, ...g.formats.map(f => f.value)]);

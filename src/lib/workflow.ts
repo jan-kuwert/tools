@@ -38,19 +38,22 @@ function record(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-/** Rebuild rather than retain imported objects. Never execute strings from a recipe. */
-export function parseRecipe(v: unknown): Recipe {
+/**
+ * Rebuild rather than retain imported objects. Never execute strings from a recipe.
+ * A draft may be empty or contain steps that don't fit together yet; it is saved for later editing but never run.
+ */
+export function parseRecipe(v: unknown, { draft = false } = {}): Recipe {
   if (!record(v) || v.version !== 1) throw new Error('Expected a version 1 workflow.');
   if (typeof v.name !== 'string' || !v.name.trim() || v.name.trim().length > 100) throw new Error('Give the workflow a name (1–100 characters).');
   if (typeof v.input !== 'string' || !knownType(v.input)) throw new Error('Choose a supported starting file type.');
-  if (!Array.isArray(v.steps) || !v.steps.length || v.steps.length > 100) throw new Error('A workflow needs between 1 and 100 steps.');
+  if (!Array.isArray(v.steps) || (!draft && !v.steps.length) || v.steps.length > 100) throw new Error('A workflow needs between 1 and 100 steps.');
   let kind: Kind = v.input;
   const steps = v.steps.map((raw, i): Step => {
     const fail = (why: string) => new Error(`Step ${i + 1}: ${why}`);
     if (!record(raw) || typeof raw.action !== 'string' || !Object.hasOwn(actions, raw.action)) throw fail('unknown action.');
     const action = raw.action as ActionId;
     const spec = actions[action];
-    if (!canUse(action, kind)) throw fail(`${spec.label} cannot use ${typeLabel(kind)} input.`);
+    if (!draft && !canUse(action, kind)) throw fail(`${spec.label} cannot use ${typeLabel(kind)} input.`);
     const { field } = spec;
     if (!field) {
       if (raw.value !== undefined) throw fail('this action takes no value.');
@@ -58,6 +61,12 @@ export function parseRecipe(v: unknown): Recipe {
       return { action };
     }
     const value = raw.value;
+    if (draft) {
+      const plain = (typeof value === 'string' && value.length <= 4096) || (typeof value === 'number' && Number.isFinite(value));
+      if (!plain) throw fail(`enter ${field.label}.`);
+      kind = outputType(kind, { action, value });
+      return { action, value };
+    }
     if (field.options) {
       if (typeof value !== 'string' || !field.options.includes(value)) throw fail(`choose ${field.options.join(', ')}.`);
     } else if (typeof field.initial === 'string') {

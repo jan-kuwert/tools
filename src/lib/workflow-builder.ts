@@ -87,6 +87,18 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
   const panels = Array.from(root.querySelectorAll<HTMLElement>('[data-panel]'));
   const compact = matchMedia('(max-width: 760px)');
   const message = (text: string) => { el('notice').textContent = text; };
+  const toast = el('toast');
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Status bar text plus a short toast, for results the user is waiting to see. */
+  const notify = (text: string, warn = false) => {
+    message(text);
+    toast.textContent = text;
+    if (warn) toast.dataset.kind = 'warn';
+    else delete toast.dataset.kind;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 3000);
+  };
   const report = (error: unknown) => message(error instanceof Error ? error.message : 'The workflow could not be opened.');
 
   let steps: Step[] = [];
@@ -112,6 +124,26 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     if (issue) throw new Error(issue);
     return parseRecipe({ version: 1, name: name.value.trim() || 'Untitled workflow', input: startingType, steps });
   };
+  const draft = (): Recipe => parseRecipe({ version: 1, name: name.value.trim() || 'Untitled workflow', input: startingType, steps }, { draft: true });
+  const warning = el<HTMLDialogElement>('warn');
+  /** Saving or exporting a broken workflow is allowed, but only after the user has seen what is wrong. */
+  function confirmProblems(verb: 'Save' | 'Export'): Promise<boolean> {
+    const issues = steps.length
+      ? checks.flatMap((c, i) => c.problem ? [`Step ${i + 1}: ${c.problem}`] : [])
+      : ['The workflow has no steps yet.'];
+    if (!issues.length) return Promise.resolve(true);
+    query(warning, 'warn-title').textContent = issues.length === 1 ? 'This workflow has a problem' : `This workflow has ${issues.length} problems`;
+    query(warning, 'warn-text').textContent = `You can ${verb.toLowerCase()} it anyway and fix it later, but it can’t run until every step fits.`;
+    const shown = issues.slice(0, 5);
+    if (issues.length > 5) shown.push(`…and ${issues.length - 5} more.`);
+    query(warning, 'warn-list').replaceChildren(...shown.map(text => Object.assign(document.createElement('li'), { textContent: text })));
+    query(warning, 'warn-ok').textContent = `${verb} anyway`;
+    return new Promise(resolve => {
+      warning.returnValue = '';
+      warning.onclose = () => resolve(warning.returnValue === 'ok');
+      warning.showModal();
+    });
+  }
   const changed = () => root.dispatchEvent(new Event('workflow:change'));
 
   // Undo history: serialized snapshots, recorded after every completed change.
@@ -483,9 +515,9 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
         menu.hidePopover();
         const text = localStorage.getItem(libraryPrefix + n);
         if (text === null) throw new Error('This workflow is no longer saved.');
-        const r = parseRecipe(JSON.parse(text));
+        const r = parseRecipe(JSON.parse(text), { draft: true });
         open(r);
-        message(`Opened “${r.name}”.`);
+        notify(`Opened “${r.name}”.`);
       });
       const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'wf-ib', title: 'Delete' });
       remove.setAttribute('aria-label', `Delete ${n}`);
@@ -512,16 +544,24 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
     menu.querySelector<HTMLElement>('button')?.focus();
   });
-  el('save').onclick = () => attempt(() => {
-    const r = recipe();
-    localStorage.setItem(libraryPrefix + r.name, JSON.stringify(r));
-    message(`Saved “${r.name}” in this browser. Saving again with the same name updates it.`);
-  });
-  el('export').onclick = () => attempt(() => {
-    const r = recipe();
-    downloadBlob(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }), `${cleanStem(r.name, 'workflow')}.json`);
-    message(`Exported “${r.name}”. Files aren’t included.`);
-  });
+  const problemCount = () => steps.length ? checks.filter(c => c.problem).length : 1;
+  el('save').onclick = async () => {
+    if (reading || !(await confirmProblems('Save'))) return;
+    attempt(() => {
+      const r = draft();
+      localStorage.setItem(libraryPrefix + r.name, JSON.stringify(r));
+      notify(problemCount() ? `Saved “${r.name}” with problems. Fix them before running.` : `Saved “${r.name}” in this browser.`, !!problemCount());
+    });
+  };
+  el('export').onclick = async () => {
+    if (reading || !(await confirmProblems('Export'))) return;
+    attempt(() => {
+      const r = draft();
+      const file = `${cleanStem(r.name, 'workflow')}.json`;
+      downloadBlob(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }), file);
+      notify(problemCount() ? `Downloaded ${file} with problems.` : `Downloaded ${file}. Files aren’t included.`, !!problemCount());
+    });
+  };
   el('import').onclick = () => { menu.hidePopover(); importer.click(); };
   importer.onchange = async () => {
     const file = importer.files?.[0];
@@ -531,9 +571,9 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     lock();
     try {
       if (file.size > 1024 * 1024) throw new Error('Choose a workflow JSON file no larger than 1 MiB.');
-      const r = parseRecipe(JSON.parse(await file.text()));
+      const r = parseRecipe(JSON.parse(await file.text()), { draft: true });
       open(r);
-      message(`Imported “${r.name}”. Choose Save to keep it in this browser.`);
+      notify(`Imported “${r.name}”. Choose Save to keep it in this browser.`);
     } catch (e) {
       if (e instanceof SyntaxError) message('This file is not valid JSON. Choose a workflow exported from Workflows.');
       else report(e);
