@@ -1,5 +1,5 @@
 import { cleanStem, downloadBlob } from './save';
-import { describeType, fileAccept } from './workflow/formats';
+import { describeType } from './workflow/formats';
 import { actions, compatible, inputGroups, outputType, parseRecipe, skipReason, typeLabel, type ActionId, type Recipe, type Step } from './workflow';
 
 const libraryPrefix = 'tools:workflow:v1:';
@@ -261,8 +261,6 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
 
   function render(focus?: Focus) {
     if (selected && !steps.includes(selected)) selected = undefined;
-    const picker = document.querySelector<HTMLInputElement>('[data-input]');
-    if (picker) picker.accept = fileAccept(startingType);
     el('drop-accepts').textContent = startingType === 'any' ? 'Any file type' : describeType(startingType);
     category.replaceChildren(...inputGroups.map(g => new Option(g.label, g.value)));
     category.value = group.value;

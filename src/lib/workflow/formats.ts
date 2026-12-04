@@ -19,17 +19,6 @@ export const inputGroups = [
 ];
 export const typeLabel = (t: string) => formatLabels[t] ?? inputGroups.find(g => g.value === t)?.label ?? t;
 export const knownType = (t: string) => Object.hasOwn(formatLabels, t) || inputGroups.some(g => g.value === t);
-const extensions: Record<string, string> = {
-  jpeg: '.jpeg,.jpg', gzip: '.gz,.gzip,.tgz', bz2: '.bz2,.tbz,.tbz2', xz: '.xz,.txz',
-  markdown: '.md,.markdown', js: '.js,.mjs,.cjs', html: '.htm,.html', ogg: '.ogg,.oga', opus: '.opus,.ogg',
-  txt: '.txt,text/plain', m4a: '.m4a,.m4b,.mp4', webm: '.webm,.weba',
-};
-export function fileAccept(t: string): string {
-  if (t === 'any') return '';
-  if (t === 'text') return 'text/*,' + inputGroups.find(g => g.value === t)!.formats.map(f => fileAccept(f.value)).join(',');
-  const group = inputGroups.find(g => g.value === t);
-  return group?.formats.length ? group.formats.map(f => fileAccept(f.value)).join(',') : extensions[t] ?? `.${t}`;
-}
 export function describeType(t: string): string {
   const formats = inputGroups.find(g => g.value === t)?.formats;
   return formats?.length ? `${typeLabel(t)} (${formats.map(f => f.label).join(', ')})` : typeLabel(t);
