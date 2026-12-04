@@ -81,6 +81,7 @@ a { color: var(--accent); }
 .site-footer { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.875rem; }
 .site-footer .inner { width: min(100% - 2rem, 960px); margin: 0 auto; padding: 1.5rem 0; display: flex; gap: 1rem; flex-wrap: wrap; justify-content: space-between; align-items: center; }
 .footer-privacy { flex: none; }
+.brand-foot.page-brand-foot { width: min(100% - 2rem, 960px); }
 .footer-legend { display: grid; gap: 0.6rem; margin: 0; max-width: 60ch; }
 .footer-legend div { display: grid; grid-template-columns: 6rem 1fr; gap: 0.75rem; align-items: start; }
 .footer-legend dt { display: flex; align-items: center; gap: 0.4rem; font-weight: 600; color: var(--fg); }

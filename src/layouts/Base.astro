@@ -1,10 +1,18 @@
 ---
 import '../styles/global.css';
+import BrandFooter from '../components/BrandFooter.astro';
 import Icon from '../components/Icon.astro';
 import logo from '../../public/logo.svg?raw';
 import { href, modes } from '../tools';
-interface Props { title: string; description?: string; /** Full-viewport home page: chrome floats in the corners, no footer. */ wide?: boolean }
-const { title, description = 'Fast, private file tools that run in your browser.', wide = false } = Astro.props;
+interface Props {
+  title: string;
+  description?: string;
+  /** Full-viewport home page: chrome floats in the corners, no footer. */
+  wide?: boolean;
+  /** The large "jkwrt" footer of the home page instead of the compact one. */
+  brandFooter?: boolean;
+}
+const { title, description = 'Fast, private file tools that run in your browser.', wide = false, brandFooter = false } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 <!doctype html>
@@ -22,15 +30,15 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <a class="visually-hidden" href="#main">Skip to content</a>
     {!wide && <slot name="home-link"><a class="corner corner-tl brand" href={href()} aria-label="tools home"><Fragment set:html={logo} /></a></slot>}
     <main id="main" class={wide ? 'wide' : undefined}><slot /></main>
-    {!wide && (
+    {!wide && (brandFooter ? <BrandFooter class="page-brand-foot" /> : (
       <footer class="site-footer">
         <div class="inner">
           <dl class="footer-legend">
             {Object.values(modes).map((m) => <div><dt><Icon name={m.icon} /><span>{m.name}</span></dt><dd>{m.tip}</dd></div>)}
           </dl>
-          {Astro.url.pathname !== href('privacy') && <a class="btn footer-privacy" href={href('privacy')}><Icon name="shield" />Privacy</a>}
+          <a class="btn footer-privacy" href={href('privacy')}><Icon name="shield" />Privacy</a>
         </div>
       </footer>
-    )}
+    ))}
   </body>
 </html>
