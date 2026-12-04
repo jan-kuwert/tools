@@ -491,6 +491,10 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     if (d?.type === 'tools:output' && d.blob instanceof Blob) {
       const from = [...frames].find(([, r]) => r.el.contentWindow === e.source)?.[0];
       addOutput(d.blob, String(d.name || 'output'), categories.find((c) => c.id === from)?.label ?? 'Tool');
+    } else if (d?.type === 'tools:send' && d.file instanceof File && (d.to === 'text' || d.to === 'workflows')) {
+      // One app hands a file to another: a workflow JSON between the text editor and Workflows.
+      held = { screen: d.to, files: [d.file], target: d.to === 'workflows' ? '[data-workflow-file]' : undefined };
+      openTool(d.to, d.to === 'text' ? 'text/json' : undefined, true);
     } else if (d?.type === 'tools:open') open(d.what === 'settings' ? settings : outputs);
     else if (d?.type === 'tools:go' && screens.has(d.to)) {
       if (d.to === 'centre') go('centre');
@@ -510,7 +514,8 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
   // The tool each category screen shows (decides the app mode); none = the app's default.
   const selected = new Map<string, string>();
   // Pending drop, consumed when its app receives it.
-  let held: { screen: string; files: File[] } | undefined;
+  /** A drop waiting for its app frame. `target` picks a specific file input, e.g. Workflows' workflow importer. */
+  let held: { screen: string; files: File[]; target?: string } | undefined;
 
   const toolBySlug = (slug: string) => tools.find((t) => t.slug === slug);
 
@@ -625,7 +630,7 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     const doc = rec.el.contentDocument;
     if (!held || held.screen !== id || !win || !doc) return;
     // Apps and tool pages take files through [data-input]; text tools through [data-file].
-    const target = doc.querySelector<HTMLInputElement>('[data-input], [data-file]');
+    const target = doc.querySelector<HTMLInputElement>(held.target ?? '[data-input], [data-file]');
     if (!target) return;
     const list = held.files;
     if (!list.length) return;
@@ -752,6 +757,18 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
 
   const TEXTUAL: Kind[] = ['json', 'js', 'markdown', 'text'];
 
+  /** A saved or exported workflow, including drafts with problems; the workflow module only loads for JSON drops. */
+  async function isWorkflow(f: File): Promise<boolean> {
+    if (f.size > 1024 * 1024) return false;
+    try {
+      const { parseRecipe } = await import('../lib/workflow');
+      parseRecipe(JSON.parse(await f.text()), { draft: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Drop → app + mode, as one history entry (Back returns to where the files were dropped). */
   async function handle(list: File[]) {
     if (!list.length) return;
@@ -772,6 +789,11 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     }
     const kind = kinds.every((k) => k === kinds[0]) ? kinds[0] : kinds.every((k) => TEXTUAL.includes(k)) ? 'text' : 'other';
     const single = list.length === 1;
+    if (single && kind === 'json' && (await isWorkflow(list[0]))) {
+      held = { screen: 'workflows', files: list, target: '[data-workflow-file]' };
+      openTool('workflows', undefined, true);
+      return;
+    }
     const [screen, slug] =
       kind === 'image' ? ['images', 'images/editor']
       : kind === 'pdf' ? ['pdf', single ? 'pdf/organize' : 'pdf/merge']

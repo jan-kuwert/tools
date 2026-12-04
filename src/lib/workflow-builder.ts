@@ -563,10 +563,7 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     });
   };
   el('import').onclick = () => { menu.hidePopover(); importer.click(); };
-  importer.onchange = async () => {
-    const file = importer.files?.[0];
-    importer.value = '';
-    if (!file) return;
+  async function importFile(file: File): Promise<boolean> {
     reading = true;
     lock();
     try {
@@ -574,11 +571,51 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
       const r = parseRecipe(JSON.parse(await file.text()), { draft: true });
       open(r);
       notify(`Imported “${r.name}”. Choose Save to keep it in this browser.`);
+      return true;
     } catch (e) {
       if (e instanceof SyntaxError) message('This file is not valid JSON. Choose a workflow exported from Workflows.');
       else report(e);
+      return false;
     } finally { reading = false; lock(); }
+  }
+  importer.onchange = () => {
+    const file = importer.files?.[0];
+    importer.value = '';
+    if (file) void importFile(file);
   };
+
+  // Workflow files handed over by the hub (a drop on the start page, or the text editor's "Open in Workflows").
+  const handoff = el<HTMLInputElement>('workflow-file');
+  const banner = el('handoff');
+  let handed: File | undefined;
+  const embedded = window !== parent;
+  el('handoff-close').onclick = () => { banner.hidden = true; handed = undefined; name.focus(); };
+  el('handoff-open').onclick = () => {
+    if (!handed) return;
+    parent.postMessage({ type: 'tools:send', to: 'text', file: handed }, location.origin);
+    banner.hidden = true;
+    handed = undefined;
+  };
+  handoff.onchange = async () => {
+    const file = handoff.files?.[0];
+    handoff.value = '';
+    if (!file || !(await importFile(file))) return;
+    handed = file;
+    el('handoff-text').textContent = `Opened ${file.name} as a workflow.`;
+    el<HTMLButtonElement>('handoff-open').hidden = !embedded;
+    banner.hidden = false;
+  };
+  const pending = sessionStorage.getItem('tools:workflow-handoff');
+  if (pending) {
+    sessionStorage.removeItem('tools:workflow-handoff');
+    try {
+      const { name: fileName, text } = JSON.parse(pending) as { name: string; text: string };
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], fileName, { type: 'application/json' }));
+      handoff.files = dt.files;
+      handoff.dispatchEvent(new Event('change'));
+    } catch { message('The workflow from the text editor could not be opened.'); }
+  }
   render();
   return {
     recipe,

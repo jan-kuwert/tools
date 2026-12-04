@@ -34,6 +34,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
         </div>
         <AppBar part="actions" />
         <input type="file" data-json hidden accept=".json,application/json" />
+        <input type="file" data-workflow-file hidden accept=".json,application/json" />
         <div class="wf-menu" id="wf-library" popover>
           <p class="wf-label wf-menu-head">Saved in this browser</p>
           <ul class="wf-saved" data-saved></ul>
@@ -45,6 +46,12 @@ const cat = categories.find((c) => c.id === 'workflows')!;
         <div class="wf-main">
           <fieldset class="wf-lock" data-lock>
             <div class="wf-canvas">
+              <div class="wf-banner" data-handoff hidden>
+                <Icon name="text" />
+                <span data-handoff-text></span>
+                <button class="wf-btn wf-solid" type="button" data-handoff-open>Open in Text editor</button>
+                <button class="wf-ib" type="button" data-handoff-close aria-label="Dismiss"><Icon name="xmark" /></button>
+              </div>
               <input class="wf-name" type="text" data-name maxlength="100" placeholder="Untitled workflow" aria-label="Workflow name" />
               <div class="wf-flow">
                 <div class="wf-node wf-start">
@@ -238,6 +245,9 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-main { overflow: auto; min-width: 0; min-height: 0; background: var(--app-bg); }
   .wf-canvas { max-width: 48rem; margin: 0 auto; padding: 1.25rem 1.25rem 2rem; }
   .wf[data-busy] .wf-canvas { opacity: 0.65; }
+  .wf-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.9rem; padding: 0.5rem 0.5rem 0.5rem 0.75rem; border: 1px solid var(--app-line); border-radius: 10px; background: var(--surface); }
+  .wf-banner > .icon { color: var(--c-text); }
+  .wf-banner > span:not(.icon) { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
   .wf input.wf-name { display: block; width: 100%; height: auto; margin: 0 0 0.9rem; padding: 0.25rem 0.4rem; border: 1px solid transparent; background: none; color: var(--fg); font-size: 1.3rem; font-weight: 700; }
   .wf input.wf-name:hover { background: var(--app-hover); }
   .wf input.wf-name:focus { border-color: var(--border); background: var(--surface); }

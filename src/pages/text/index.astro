@@ -251,6 +251,10 @@ const windows = [
 
             <section class="fx-sec" data-panel="json" aria-labelledby="fx-h-json" hidden>
               <h2 class="fx-sec-title" id="fx-h-json">JSON</h2>
+              <div class="fx-workflow" data-workflow-hint hidden>
+                <p>This file is a saved workflow.</p>
+                <button class="fx-btn fx-primary" type="button" data-open-workflow><Icon name="workflows" /><span>Open in Workflows</span></button>
+              </div>
               <div class="fx-line">
                 <span class="fx-label" id="fx-indent">Indent</span>
                 <div class="segmented fx-seg" role="radiogroup" aria-labelledby="fx-indent">
@@ -439,6 +443,9 @@ const windows = [
   .fx-btns .fx-primary { flex: 1 1 auto; }
   .fx-side-note { margin: 0; color: var(--muted); font-size: 0.78rem; }
   .fx-side-note:empty { display: none; }
+  .fx-workflow { display: grid; justify-items: start; gap: 0.45rem; padding: 0.6rem; border: 1px solid var(--app-line); border-radius: 9px; background: color-mix(in srgb, var(--c-workflows) 8%, var(--surface)); }
+  .fx-workflow p { margin: 0; font-size: 0.8rem; }
+  .fx-workflow .fx-btn { --accent: var(--c-workflows); }
   .fx-json-info { display: flex; align-items: center; gap: 0.5rem; margin: 0; color: var(--muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
   .fx-json-info .fx-sb-btn { height: 24px; margin-left: -0.35rem; }
   .fx-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; margin: 0; }
