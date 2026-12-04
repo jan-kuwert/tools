@@ -59,6 +59,11 @@ export default async function checkWorkflow() {
   await wait(() => q('#batch-status').textContent.startsWith('Finished'));
   assert(q('#batch-status').textContent.includes('2 succeeded, 1 failed'), 'One bad file should not stop the batch');
   assert(!q('#batch-zip').hidden, 'Multi-file output should offer a ZIP');
+  const stuck = document.querySelectorAll('.wf-chip[data-state="failed"]');
+  assert(stuck.length === 1 && stuck[0].textContent.includes('invalid.png') && !document.querySelector('.wf-spin'),
+    'The failed file should stay where it failed with an error, and nothing should still spin');
+  assert(document.querySelectorAll('#batch-list .wf-from .icon').length === 2 && q('[data-queue-head]').hidden,
+    'Finished files should be checked off in the result and leave the input');
 
   // Capture an individual download and inspect the actual output, not just its file name.
   const original = HTMLAnchorElement.prototype.click;

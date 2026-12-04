@@ -10,7 +10,8 @@ function secondsPair(value: unknown, label: string): [number, number] {
   return [Number(parts[0]), Number(parts[1])];
 }
 
-export async function runAudio(files: File[], step: Step, signal: AbortSignal): Promise<File[]> {
+/** `confirmed`: the user already agreed to upload every file for cloud steps. */
+export async function runAudio(files: File[], step: Step, signal: AbortSignal, confirmed = false): Promise<File[]> {
   throwIfAborted(signal);
   if (!Object.hasOwn(audioCatalog, step.action)) throw new UserError('Unknown audio step.');
   const { field, cloud } = audioCatalog[step.action];
@@ -28,7 +29,7 @@ export async function runAudio(files: File[], step: Step, signal: AbortSignal): 
     const { API_URL, uploadForResult } = await import('../api');
     if (!API_URL) throw new UserError('The cloud service is not configured on this site.');
     throwIfAborted(signal);
-    if (!window.confirm(`Upload “${file.name}” to export as ${value} on the server in Belgium (EU)? Files are not intentionally retained after processing. Request metadata may be logged.`)) {
+    if (!confirmed && !window.confirm(`Upload “${file.name}” to export as ${value} on the server in Belgium (EU)? Files are not intentionally retained after processing. Request metadata may be logged.`)) {
       throw new UserError('Upload declined. No file was sent.');
     }
     const ext = String(value).toLowerCase();

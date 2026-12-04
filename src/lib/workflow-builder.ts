@@ -111,7 +111,8 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
   let busy = false;
   let reading = false;
   const lock = () => {
-    for (const f of root.querySelectorAll<HTMLFieldSetElement | HTMLButtonElement>('[data-lock]')) f.disabled = busy || reading;
+    // The canvas stays usable during a run so finished files can be saved; its steps are inert in Run mode anyway.
+    for (const f of root.querySelectorAll<HTMLFieldSetElement | HTMLButtonElement>('[data-lock]')) f.disabled = reading || (busy && f.dataset.lock !== 'reading');
     updateHistory();
   };
   const problem = () => {
@@ -301,15 +302,12 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
         if (compact.matches) { setInspector(true); edit.focus(); }
       };
 
-      const tip = spec.cloud ? 'Cloud: sends files to a server for this step.' : 'Local: runs on your device.';
+      const tip = spec.cloud
+        ? 'Cloud · EU: uploads the files to our server in Belgium for this step, only after you confirm.'
+        : 'On your device: runs in your browser, nothing is uploaded.';
       const badge = part('mode');
-      part('mode-tip').textContent = tip;
+      badge.dataset.tip = tip;
       badge.setAttribute('aria-label', tip);
-      badge.classList.toggle('is-cloud', !!spec.cloud);
-      badge.onkeydown = e => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); badge.toggleAttribute('data-dismissed', true); }
-      };
-      badge.onpointerenter = badge.onfocus = () => badge.removeAttribute('data-dismissed');
       part('cloud').hidden = !spec.cloud;
       part('device').hidden = !!spec.cloud;
 
@@ -383,7 +381,7 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     describe();
     el('scope').textContent = spec.batch ? 'Once, on all files together' : 'Separately on each file';
     const where = el('where');
-    where.textContent = spec.cloud ? 'Cloud · asks before each upload' : 'On your device';
+    where.textContent = spec.cloud ? 'Cloud · EU, asks before the run' : 'On your device';
     where.classList.toggle('is-cloud', !!spec.cloud);
 
     edit.setAttribute('aria-label', `Action for step ${i + 1}`);

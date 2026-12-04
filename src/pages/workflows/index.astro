@@ -39,8 +39,8 @@ const cat = categories.find((c) => c.id === 'workflows')!;
           <span class="wf-grow"></span>
           <span class="wf-group" data-only="run">
             <button class="wf-btn" type="button" id="batch-zip" hidden title="Download all processed files as one ZIP"><Icon name="download" /><span>Download all (ZIP)</span></button>
-            <button class="wf-btn" type="button" id="cancel-batch" hidden><Icon name="xmark" /><span>Cancel</span></button>
             <button class="wf-btn wf-primary" type="button" id="run-batch" disabled><Icon name="play" /><span data-run-label>Run</span></button>
+            <button class="wf-btn wf-stop" type="button" id="stop-batch" hidden title="Stop the workflow. Files that aren’t finished go back to the input."><Icon name="stop" /><span>Stop</span></button>
           </span>
           <button class="wf-btn" type="button" data-only="edit" data-toggle-inspector aria-controls="wf-inspector" aria-expanded="false" title="Step settings"><Icon name="sidebar" /><span>Settings</span></button>
         </div>
@@ -56,7 +56,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
 
       <div class="wf-body">
         <div class="wf-main">
-          <fieldset class="wf-lock" data-lock>
+          <fieldset class="wf-lock" data-lock="reading">
             <div class="wf-canvas">
               <div class="wf-banner" data-handoff hidden>
                 <Icon name="text" />
@@ -87,7 +87,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
                     </label>
                     <p class="wf-error" data-run-problem hidden></p>
                     <div class="wf-sub-head" data-queue-head hidden><span class="wf-label" data-queue-label></span></div>
-                    <ul class="wf-files" id="selection"></ul>
+                    <ul class="wf-chips wf-queue" id="selection" data-chips></ul>
                   </div>
                 </div>
                 <ol class="wf-steps" data-steps></ol>
@@ -105,7 +105,11 @@ const cat = categories.find((c) => c.id === 'workflows')!;
                 <div class="wf-node wf-end" data-end hidden>
                   <span class="wf-dot"><Icon name="download" /></span>
                   <div class="wf-card">
-                    <div class="wf-end-head"><span class="wf-label">Result</span><span data-output></span></div>
+                    <div class="wf-end-head">
+                      <span class="wf-label">Result</span><span data-output></span>
+                      <span class="wf-grow"></span>
+                      <button class="wf-btn wf-ghost" type="button" data-only="run" data-clear-results hidden><Icon name="xmark" /><span>Clear results</span></button>
+                    </div>
                     <p class="wf-help" data-only="run" data-results-empty>Processed files appear here after you run the workflow.</p>
                     <section class="wf-results" id="batch-results" data-only="run" aria-label="Processed files" hidden>
                       <ul class="wf-result-list" id="batch-list"></ul>
@@ -164,19 +168,32 @@ const cat = categories.find((c) => c.id === 'workflows')!;
         </form>
       </dialog>
 
+      <dialog class="wf-dlg" data-cloud-dlg aria-labelledby="wf-cloud-title">
+        <form method="dialog">
+          <h2 id="wf-cloud-title"><Icon name="cloud" /><span>Upload files for cloud steps?</span></h2>
+          <p data-cloud-text></p>
+          <ul class="wf-cloud-list" data-cloud-list></ul>
+          <p class="wf-help">The server is in Belgium (EU). Files are not intentionally kept after processing; request metadata may be logged. Every other step runs on your device.</p>
+          <div class="wf-dlg-acts">
+            <button class="btn" value="cancel">Cancel</button>
+            <button class="btn btn-primary" value="ok" data-cloud-ok>Upload and run</button>
+          </div>
+        </form>
+      </dialog>
+
       <template data-row>
         <li class="wf-node wf-step">
           <span class="wf-dot" data-module-icon></span>
           <button class="wf-card wf-row" type="button" data-select aria-pressed="false">
-            <span class="wf-row-title"><span class="wf-num" data-number></span><strong data-action-title></strong></span>
+            <span class="wf-row-title">
+              <span class="wf-num" data-number></span><strong data-action-title></strong>
+              <span class="mode" data-mode role="img"><span data-device><Icon name="device" /></span><span data-cloud><Icon name="cloud" /></span></span>
+            </span>
             <span class="wf-row-meta"><span data-module-name></span><span data-route></span><span data-scope-short></span></span>
             <span class="wf-row-note" data-note-text hidden><Icon name="check" /><span data-note-message></span></span>
             <span class="wf-row-error" data-error-text hidden><Icon name="warning" /><span data-error-message></span></span>
+            <span class="wf-chips" data-chips></span>
           </button>
-          <span class="wf-mode" data-mode tabindex="0" role="img">
-            <span data-device><Icon name="device" /></span><span data-cloud><Icon name="cloud" /></span>
-            <span class="wf-tip" aria-hidden="true" data-mode-tip></span>
-          </span>
           <span class="wf-row-acts">
             <button class="wf-ib" type="button" data-up><Icon name="arrow-up" /></button>
             <button class="wf-ib" type="button" data-down><Icon name="arrow-down" /></button>
@@ -186,6 +203,10 @@ const cat = categories.find((c) => c.id === 'workflows')!;
       </template>
       {categories.map((c) => <template data-module={c.id} data-title={c.label}><Icon name={c.id} /></template>)}
       <template data-icon="xmark"><Icon name="xmark" /></template>
+      <template data-icon="check"><Icon name="check" /></template>
+      <template data-icon="warning"><Icon name="warning" /></template>
+      <template data-icon="clock"><Icon name="clock" /></template>
+      <template data-icon="cloud"><Icon name="cloud" /></template>
       <template data-icon="trash"><Icon name="trash" /></template>
     </section>
   </div>
@@ -264,7 +285,6 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; position: relative; }
   .wf-main { overflow: auto; min-width: 0; min-height: 0; background: var(--app-bg); }
   .wf-canvas { max-width: 48rem; margin: 0 auto; padding: 1.25rem 1.25rem 2rem; }
-  .wf[data-busy] .wf-canvas { opacity: 0.65; }
   .wf-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.9rem; padding: 0.5rem 0.5rem 0.5rem 0.75rem; border: 1px solid var(--app-line); border-radius: 10px; background: var(--surface); }
   .wf-banner > .icon { color: var(--c-text); }
   .wf-banner > span:not(.icon) { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
@@ -328,11 +348,27 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-row-acts { display: flex; gap: 0.1rem; opacity: 0; }
   .wf-step:is(:hover, :focus-within, [data-selected]) .wf-row-acts { opacity: 1; }
 
-  .wf-mode { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; color: var(--local); cursor: help; }
-  .wf-mode.is-cloud { color: var(--cloud); }
-  .wf-mode .icon svg { width: 16px; height: 16px; display: block; }
-  .wf-tip { display: none; position: absolute; z-index: 5; right: 0; top: 100%; width: max-content; max-width: 15rem; padding: 0.4rem 0.65rem; background: var(--fg); color: var(--bg); border-radius: 7px; font-size: 0.8rem; }
-  .wf-mode:not([data-dismissed]):is(:hover, :focus) .wf-tip { display: block; }
+  .wf-row-title .mode { margin-left: auto; align-self: center; }
+  .wf-row-title .mode .icon svg { width: 16px; height: 16px; display: block; }
+  .wf-row-title .mode::after { font-weight: 500; }
+
+  /* Files on their way through the workflow. */
+  .wf-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.3rem 0 0; padding: 0; list-style: none; }
+  .wf-chips:empty { display: none; }
+  .wf-queue { max-height: 11rem; overflow-y: auto; }
+  .wf-chip { display: inline-flex; align-items: center; gap: 0.3rem; max-width: 100%; min-height: 26px; padding: 0 0.55rem 0 0.4rem; border: 1px solid var(--app-line); border-radius: 999px; background: var(--surface); color: var(--fg); font-size: 0.78rem; font-weight: 500; }
+  .wf-chip:has(.wf-ib) { padding-right: 0.1rem; }
+  .wf-chip .wf-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wf-chip .wf-size { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .wf-chip .icon svg { width: 15px; height: 15px; display: block; }
+  .wf-chip .wf-ib { width: 22px; height: 22px; border-radius: 50%; }
+  .wf-chip[data-state='running'] { border-color: var(--accent); }
+  .wf-chip[data-state='waiting'] { color: var(--muted); border-style: dashed; }
+  .wf-chip[data-state='failed'] { border-color: color-mix(in srgb, var(--error) 50%, transparent); background: color-mix(in srgb, var(--error) 8%, var(--surface)); color: var(--error); cursor: help; }
+  .wf-spin { flex: none; width: 13px; height: 13px; margin: 1px; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: wf-spin 0.7s linear infinite; }
+  @keyframes wf-spin { to { rotate: 360deg; } }
+  .wf-failed-list { display: grid; gap: 0.2rem; margin: 0.3rem 0 0; padding: 0; list-style: none; color: var(--error); font-size: 0.76rem; overflow-wrap: anywhere; }
+  .wf-failed-list:empty { display: none; }
 
   .wf-status { display: flex; align-items: center; gap: 1rem; min-height: 28px; padding: 0 0.75rem; background: var(--app-bar); border-top: 1px solid var(--app-line); color: var(--muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
   .wf-status > span:first-child { white-space: nowrap; }
@@ -360,24 +396,26 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-facts dd { margin: 0; }
   .wf-facts dd.is-cloud { color: var(--cloud); font-weight: 600; }
 
-  .wf-drop { position: relative; display: grid; justify-items: center; gap: 0.2rem; padding: 0.9rem 0.75rem; border: 2px dashed color-mix(in srgb, var(--fg) 22%, transparent); border-radius: 10px; text-align: center; cursor: pointer; }
-  .wf-drop:hover, .wf-drop:focus-within { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
-  .wf-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-  .wf-drop .icon { color: var(--accent); }
   .wf-sub-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 30px; margin-top: 0.3rem; }
-  .wf-files, .wf-result-list { list-style: none; margin: 0; padding: 0; display: grid; }
-  .wf-files { max-height: 14rem; overflow-y: auto; border: 1px solid var(--app-line); border-radius: 8px; background: var(--surface); }
-  .wf-files:empty { display: none; }
-  .wf-files li { display: flex; align-items: center; gap: 0.4rem; min-height: 32px; padding: 0 0.2rem 0 0.6rem; font-size: 0.82rem; }
-  .wf-files li + li { border-top: 1px solid color-mix(in srgb, var(--app-line) 60%, transparent); }
-  .wf-files .wf-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .wf-files .wf-size { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .wf-results { display: grid; gap: 0.4rem; }
-  .wf-result-list { gap: 0.5rem; }
+  .wf-result-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
   .wf-result-list li .wf-note-line { color: var(--muted); }
   .wf-result-list li { display: grid; gap: 0.4rem; padding: 0.55rem 0.6rem; border: 1px solid var(--app-line); border-radius: 8px; background: var(--surface); font-size: 0.8rem; overflow-wrap: anywhere; }
   .wf-result-list li[data-kind='error'] { color: var(--error); }
-  .wf-result-list .wf-from { color: var(--muted); }
+  .wf-result-list .save-actions { flex-wrap: wrap; }
+  .wf-result-list .save-actions > * { flex: 1 1 auto; white-space: nowrap; }
+  .wf-result-list .wf-from { display: flex; align-items: flex-start; gap: 0.35rem; color: var(--muted); }
+  .wf-result-list .wf-from .icon { color: var(--local); }
+  .wf-result-list .wf-from .icon svg { width: 16px; height: 16px; display: block; }
+  @media (prefers-reduced-motion: no-preference) { .wf-result-list li { animation: wf-in 0.25s ease-out; } }
+  @keyframes wf-in { from { opacity: 0; translate: 0 -6px; } }
+  .wf-stop { background: var(--error); color: #fff; margin: 0 0.3rem; }
+  .wf-stop:hover:not(:disabled) { background: color-mix(in srgb, var(--error) 85%, #000); color: #fff; }
+  .wf-stop .icon svg { fill: currentColor; width: 14px; height: 14px; }
+  .wf-cloud-list { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+  .wf-cloud-list li { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem; border: 1px solid var(--app-line); border-radius: 8px; font-weight: 600; }
+  .wf-cloud-list .icon { color: var(--cloud); }
+  .wf-cloud-list .wf-num { font-weight: 400; }
 
   .wf-toast { position: absolute; left: 50%; bottom: 40px; z-index: 35; translate: -50% 0; max-width: calc(100% - 2rem); padding: 0.5rem 0.9rem; border-radius: 9px; background: var(--fg); color: var(--bg); font-weight: 600; box-shadow: 0 8px 24px rgb(0 0 0 / 0.2); pointer-events: none; }
   .wf-toast[data-kind='warn'] { background: var(--cloud); color: var(--bg); }
@@ -404,10 +442,8 @@ const cat = categories.find((c) => c.id === 'workflows')!;
     .wf-inspector { position: absolute; inset: 0 0 0 auto; z-index: 20; width: min(92%, 340px); box-shadow: -8px 0 24px rgb(0 0 0 / 0.18); }
     .wf-canvas { padding: 1rem 0.75rem 1.5rem; }
     .wf-row-acts { opacity: 1; }
-    .wf-step { display: grid; grid-template-columns: 40px auto minmax(0, 1fr); column-gap: 0.6rem; row-gap: 0.1rem; }
-    .wf-step .wf-row { grid-column: 2 / -1; }
-    .wf-step .wf-mode { grid-column: 2; }
-    .wf-step .wf-row-acts { grid-column: 3; justify-self: end; }
+    .wf-step { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 0.6rem; row-gap: 0.1rem; }
+    .wf-step .wf-row-acts { grid-column: 2; justify-self: end; }
     .wf-pair { grid-template-columns: minmax(0, 1fr); }
     .wf-status > span:first-child { display: none; }
   }
