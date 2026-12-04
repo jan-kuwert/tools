@@ -348,11 +348,11 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   /* Run progress: the rail fills down to the step a file has reached, and the step icons show what happens there. */
   .wf-flow { --progress: var(--local); }
   .wf-flow::after { content: ''; position: absolute; left: 18.5px; top: 20px; width: 3px; height: var(--reach, 0px); border-radius: 2px; opacity: 0; pointer-events: none;
-    background: repeating-linear-gradient(to bottom, var(--progress) 0 8px, color-mix(in srgb, var(--progress) 40%, transparent) 8px 16px);
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--progress) 30%, white) 50%, transparent) 0 -72px / 100% 72px no-repeat, var(--progress);
     transition: height 0.35s ease-out, opacity 0.6s; }
   .wf-flow[data-flowing]::after { opacity: 1; }
-  @media (prefers-reduced-motion: no-preference) { .wf-flow[data-flowing]::after { animation: wf-rail 0.5s linear infinite; } }
-  @keyframes wf-rail { to { background-position: 0 16px; } }
+  @media (prefers-reduced-motion: no-preference) { .wf-flow[data-flowing]::after { animation: wf-rail 1.4s ease-in infinite; } }
+  @keyframes wf-rail { from { background-position: 0 -72px; } to { background-position: 0 calc(var(--reach, 0px) + 72px); } }
   .wf-dot { transition: border-color 0.2s, background-color 0.2s, color 0.2s, box-shadow 0.2s; }
   .wf-flow[data-flowing] .wf-start .wf-dot, .wf-flow[data-arrived] .wf-end .wf-dot { border-color: var(--progress); color: var(--progress); }
   .wf-step:is([data-state='running'], [data-state='passed']) .wf-dot { border-color: var(--progress); }
