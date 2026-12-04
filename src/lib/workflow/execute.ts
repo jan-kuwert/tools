@@ -1,10 +1,12 @@
-import { actions, parseRecipe, outputType, type Recipe, type Step } from '../workflow.ts';
+import { actions, parseRecipe, outputType, skipReason, type Recipe, type Step } from '../workflow.ts';
 import { accepts, describeType, typeLabel } from './formats.ts';
 
 export interface BatchEvents {
   progress(file: string, index: number, step: number, count: number): void;
   success(file: File, source: string): void;
   failure(source: string, message: string): void;
+  /** A step left out for one file because it would not change it. */
+  skipped?(source: string, step: number, reason: string): void;
 }
 type Item = { file: File; source: string; type: string };
 type Transform = (files: File[], step: Step, signal: AbortSignal) => Promise<File[]>;
@@ -50,6 +52,11 @@ export async function executeWorkflow(files: File[], workflow: Recipe, signal: A
       wait.push(item);
       pending.set(at, wait);
       return;
+    }
+    const reason = skipReason(item.type, steps[at]);
+    if (reason) {
+      events.skipped?.(item.source, at, reason);
+      return advance(item, at + 1, index, count);
     }
     for (const out of await apply([item], at, index, count)) await advance(out, at + 1, index, count);
   }

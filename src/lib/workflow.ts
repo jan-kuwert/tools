@@ -34,6 +34,13 @@ export function outputType(input: string, step: Step): string {
   return output;
 }
 
+/** Why a step would leave a file of this type unchanged, e.g. converting a JPEG to JPEG. Such steps are skipped. */
+export function skipReason(type: string, step: Step): string | undefined {
+  if (['convert', 'audioConvert', 'audioCloud'].includes(step.action) && String(step.value).toLowerCase() === type) return `already ${typeLabel(type)}`;
+  if (step.action === 'gzip' && type === 'gzip') return 'already gzip-compressed';
+  return undefined;
+}
+
 function record(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }

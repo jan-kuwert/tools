@@ -53,6 +53,8 @@ export default async function checkWorkflow() {
   const canvas = Object.assign(document.createElement('canvas'), { width: 8, height: 4 });
   const png = await new Promise(resolve => canvas.toBlob(resolve));
   choose('[data-input]', [new File([png], 'photo.png'), new File(['bad'], 'invalid.png'), new File([png], 'other')]);
+  assert(q('[data-workflow-builder]').dataset.view === 'run' && q('[data-steps]').inert && q('[data-name]').readOnly,
+    'Adding files should switch to the locked run mode');
   q('#run-batch').click();
   await wait(() => q('#batch-status').textContent.startsWith('Finished'));
   assert(q('#batch-status').textContent.includes('2 succeeded, 1 failed'), 'One bad file should not stop the batch');

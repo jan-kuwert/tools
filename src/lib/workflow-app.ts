@@ -17,33 +17,37 @@ export function initWorkflowApp() {
   const results = $('#batch-results');
   const list = $('#batch-list');
   const queue = $('#selection');
-  const count = $('[data-file-count]');
   const status = $('#batch-status');
+  const stepRows = () => Array.from(root.querySelectorAll<HTMLElement>('[data-steps] > li'));
   const xmark = () => root.querySelector<HTMLTemplateElement>('template[data-icon="xmark"]')!.content.cloneNode(true);
+  const plural = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
   const selected: File[] = [];
   let outputs: File[] = [];
   let controller: AbortController | undefined;
 
   function sync() {
     const running = !!controller;
+    const problem = builder.problem();
     picker.disabled = clear.disabled = addFiles.disabled = running;
     clear.hidden = !selected.length;
-    const problem = builder.problem();
     run.disabled = !selected.length || running || !!problem;
-    run.title = problem || (selected.length ? `Run on ${selected.length} ${selected.length === 1 ? 'file' : 'files'}` : 'Add files to run the workflow');
+    run.title = problem || (selected.length ? `Run the workflow on ${plural(selected.length)}` : 'Drop or choose files first');
+    $('[data-run-label]').textContent = selected.length ? `Run on ${plural(selected.length)}` : 'Run';
     run.hidden = running;
     cancel.hidden = !running;
     zip.hidden = outputs.length < 2;
     zip.disabled = running;
-    count.hidden = !selected.length;
-    count.textContent = String(selected.length);
+    const issue = $('[data-run-problem]');
+    issue.hidden = !problem;
+    issue.textContent = problem ? `${problem} Switch to Edit to fix it.` : '';
+    $('[data-results-empty]').hidden = !results.hidden;
     for (const b of queue.querySelectorAll('button')) b.disabled = running;
     root.toggleAttribute('data-busy', running);
     builder.setBusy(running);
   }
   function renderQueue() {
-    $('[data-queue-empty]').hidden = !!selected.length;
-    $('[data-queue-label]').textContent = selected.length ? `${selected.length} ${selected.length === 1 ? 'file' : 'files'} to process` : 'Files to process';
+    $('[data-queue-head]').hidden = !selected.length;
+    $('[data-queue-label]').textContent = `${plural(selected.length)} to process`;
     queue.replaceChildren(...selected.map((file, i) => {
       const remove = el('button', { type: 'button', className: 'wf-ib', title: 'Remove from the list' }, xmark());
       remove.setAttribute('aria-label', `Remove ${file.name}`);
@@ -58,11 +62,11 @@ export function initWorkflowApp() {
   }
   function select(files: File[]) {
     if (controller || !files.length) return;
+    if (builder.view() !== 'run') builder.setView('run');
     selected.push(...files);
     renderQueue();
     sync();
-    builder.showPanel('files');
-    status.textContent = `Added ${files.length} ${files.length === 1 ? 'file' : 'files'}.`;
+    status.textContent = `Added ${plural(files.length)}.`;
   }
   picker.onchange = () => { select(Array.from(picker.files ?? [])); picker.value = ''; };
   addFiles.onclick = () => picker.click();
@@ -108,31 +112,45 @@ export function initWorkflowApp() {
     list.replaceChildren();
     results.hidden = true;
     outputs = [];
-    builder.showPanel('files');
     sync();
     cancel.focus();
     let failures = 0;
+    const skips = new Map<string, string[]>();
+    const show = (item: HTMLLIElement) => {
+      list.append(item);
+      results.hidden = false;
+      $('[data-results-empty]').hidden = true;
+    };
     const fail = (text: string) => {
       failures++;
-      list.append(el('li', { textContent: text }));
-      (list.lastElementChild as HTMLElement).dataset.kind = 'error';
-      results.hidden = false;
+      const item = el('li', { textContent: text });
+      item.dataset.kind = 'error';
+      show(item);
     };
     try {
       await runBatch(selected, recipe, signal, {
         progress(name, index, step, total) {
           status.textContent = `${index + 1}/${total} · ${name} · ${actions[recipe.steps[step].action].label}`;
+          stepRows().forEach((row, i) => row.toggleAttribute('data-running', i === step));
+        },
+        skipped(source, step, reason) {
+          const notes = skips.get(source) ?? [];
+          notes.push(`Skipped step ${step + 1} (${reason})`);
+          skips.set(source, notes);
         },
         success(out, source) {
           outputs.push(out);
-          list.append(el('li', {}, el('span', { className: 'wf-from', textContent: `From ${source}` }), saveBarFor(out, out.name).el));
-          results.hidden = false;
+          const notes = skips.get(source) ?? [];
+          show(el('li', {},
+            el('span', { className: 'wf-from', textContent: [`From ${source}`, ...notes].join(' · ') }),
+            saveBarFor(out, out.name).el));
         },
         failure(source, message) { fail(`${source}: ${message}`); },
       });
     } catch (e) {
       if (!signal.aborted) fail(e instanceof Error ? e.message : String(e));
     } finally {
+      stepRows().forEach(row => row.removeAttribute('data-running'));
       status.textContent = `${signal.aborted ? 'Cancelled' : 'Finished'}: ${outputs.length} succeeded, ${failures} failed.`;
       controller = undefined;
       sync();

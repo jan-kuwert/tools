@@ -1,5 +1,6 @@
 ---
-// Workflows app: a step list on the left, step settings and the batch queue in the sidebar.
+// Workflows app. Edit mode: the step list with step settings in the sidebar. Run mode: the same steps, read-only,
+// with a big drop area for the files and the processed files at the end.
 // Behaviour: src/lib/workflow-builder.ts (steps, library) and src/lib/workflow-app.ts (files, run, results).
 import AppBar from '../../components/AppBar.astro';
 import Icon from '../../components/Icon.astro';
@@ -17,20 +18,31 @@ const cat = categories.find((c) => c.id === 'workflows')!;
     <section class="wf" data-workflow-builder aria-label="Workflows">
       <header class="wf-top">
         <AppBar part="switch" current="workflows" />
+        <div class="wf-switch" role="group" aria-label="Mode">
+          <button type="button" data-lock data-view-btn="edit" aria-pressed="true" title="Build and change the workflow"><Icon name="edit" /><span>Edit</span></button>
+          <button type="button" data-lock data-view-btn="run" aria-pressed="false" title="Drop files and run the workflow"><Icon name="play" /><span>Run</span></button>
+        </div>
         <div class="wf-acts">
-          <button class="wf-btn" type="button" data-lock data-new title="Start a new, empty workflow"><Icon name="new-file" /><span>New</span></button>
-          <button class="wf-btn" type="button" data-lock data-library-btn popovertarget="wf-library" aria-haspopup="true" aria-expanded="false" title="Open a saved workflow or a JSON file"><Icon name="folder" /><span>Open</span></button>
-          <button class="wf-btn" type="button" data-lock data-save title="Save this workflow in this browser"><Icon name="save" /><span>Save</span></button>
-          <button class="wf-btn" type="button" data-lock data-export title="Download this workflow as a JSON file to share"><Icon name="download" /><span>Export</span></button>
-          <span class="wf-sep" aria-hidden="true"></span>
-          <button class="wf-btn wf-icon" type="button" data-lock data-undo disabled aria-label="Undo" title="Undo (Ctrl+Z)"><Icon name="undo" /></button>
-          <button class="wf-btn wf-icon" type="button" data-lock data-redo disabled aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Icon name="redo" /></button>
-          <span class="wf-sep" aria-hidden="true"></span>
-          <button class="wf-btn" type="button" data-add-files title="Add files to run the workflow on"><Icon name="plus" /><span>Add files</span></button>
+          <span class="wf-group" data-only="edit">
+            <button class="wf-btn" type="button" data-lock data-new title="Start a new, empty workflow"><Icon name="new-file" /><span>New</span></button>
+            <button class="wf-btn" type="button" data-lock data-library-btn popovertarget="wf-library" aria-haspopup="true" aria-expanded="false" title="Open a saved workflow or a JSON file"><Icon name="folder" /><span>Open</span></button>
+            <button class="wf-btn" type="button" data-lock data-save title="Save this workflow in this browser"><Icon name="save" /><span>Save</span></button>
+            <button class="wf-btn" type="button" data-lock data-export title="Download this workflow as a JSON file to share"><Icon name="download" /><span>Export</span></button>
+            <span class="wf-sep" aria-hidden="true"></span>
+            <button class="wf-btn wf-icon" type="button" data-lock data-undo disabled aria-label="Undo" title="Undo (Ctrl+Z)"><Icon name="undo" /></button>
+            <button class="wf-btn wf-icon" type="button" data-lock data-redo disabled aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Icon name="redo" /></button>
+          </span>
+          <span class="wf-group" data-only="run">
+            <button class="wf-btn" type="button" data-add-files title="Add files to run the workflow on"><Icon name="plus" /><span>Add files</span></button>
+            <button class="wf-btn" type="button" id="clear-batch" hidden title="Remove all files from the list"><Icon name="xmark" /><span>Clear files</span></button>
+          </span>
           <span class="wf-grow"></span>
-          <button class="wf-btn" type="button" id="cancel-batch" hidden><Icon name="xmark" /><span>Cancel</span></button>
-          <button class="wf-btn wf-primary" type="button" id="run-batch" disabled title="Add files to run the workflow"><Icon name="play" /><span>Run</span></button>
-          <button class="wf-btn" type="button" data-toggle-inspector aria-controls="wf-inspector" aria-expanded="false" title="Step settings and files"><Icon name="sidebar" /><span>Panel</span></button>
+          <span class="wf-group" data-only="run">
+            <button class="wf-btn" type="button" id="batch-zip" hidden title="Download all processed files as one ZIP"><Icon name="download" /><span>Download all (ZIP)</span></button>
+            <button class="wf-btn" type="button" id="cancel-batch" hidden><Icon name="xmark" /><span>Cancel</span></button>
+            <button class="wf-btn wf-primary" type="button" id="run-batch" disabled><Icon name="play" /><span data-run-label>Run</span></button>
+          </span>
+          <button class="wf-btn" type="button" data-only="edit" data-toggle-inspector aria-controls="wf-inspector" aria-expanded="false" title="Step settings"><Icon name="sidebar" /><span>Settings</span></button>
         </div>
         <AppBar part="actions" />
         <input type="file" data-json hidden accept=".json,application/json" />
@@ -54,7 +66,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
               </div>
               <input class="wf-name" type="text" data-name maxlength="100" placeholder="Untitled workflow" aria-label="Workflow name" />
               <div class="wf-flow">
-                <div class="wf-node wf-start">
+                <div class="wf-node wf-start" data-only="edit">
                   <span class="wf-dot"><Icon name="upload" /></span>
                   <div class="wf-card">
                     <span class="wf-label">Input files</span>
@@ -64,8 +76,22 @@ const cat = categories.find((c) => c.id === 'workflows')!;
                     </div>
                   </div>
                 </div>
+                <div class="wf-node wf-start" data-only="run">
+                  <span class="wf-dot"><Icon name="upload" /></span>
+                  <div class="wf-card">
+                    <label class="wf-bigdrop">
+                      <input type="file" data-input multiple aria-describedby="batch-input-hint" />
+                      <Icon name="upload" />
+                      <strong>Drop files here</strong>
+                      <span class="wf-help" id="batch-input-hint"><span data-drop-accepts></span> · or <u>choose files</u></span>
+                    </label>
+                    <p class="wf-error" data-run-problem hidden></p>
+                    <div class="wf-sub-head" data-queue-head hidden><span class="wf-label" data-queue-label></span></div>
+                    <ul class="wf-files" id="selection"></ul>
+                  </div>
+                </div>
                 <ol class="wf-steps" data-steps></ol>
-                <div class="wf-node wf-add">
+                <div class="wf-node wf-add" data-only="edit">
                   <span class="wf-dot"><Icon name="plus" /></span>
                   <div class="wf-card">
                     <span class="wf-label" id="workflow-next-label" data-next-label>Next action</span>
@@ -78,22 +104,27 @@ const cat = categories.find((c) => c.id === 'workflows')!;
                 </div>
                 <div class="wf-node wf-end" data-end hidden>
                   <span class="wf-dot"><Icon name="download" /></span>
-                  <div class="wf-card"><span class="wf-label">Result</span><span data-output></span></div>
+                  <div class="wf-card">
+                    <div class="wf-end-head"><span class="wf-label">Result</span><span data-output></span></div>
+                    <p class="wf-help" data-only="run" data-results-empty>Processed files appear here after you run the workflow.</p>
+                    <section class="wf-results" id="batch-results" data-only="run" aria-label="Processed files" hidden>
+                      <ul class="wf-result-list" id="batch-list"></ul>
+                    </section>
+                  </div>
                 </div>
               </div>
             </div>
           </fieldset>
         </div>
 
-        <aside class="wf-inspector" id="wf-inspector" data-inspector aria-label="Step settings and files">
-          <div class="wf-tabs" role="tablist" aria-label="Sidebar">
-            <button class="wf-tab" type="button" role="tab" id="wf-tab-step" data-tab="step" aria-controls="wf-panel-step" aria-selected="true"><Icon name="edit" />Step</button>
-            <button class="wf-tab" type="button" role="tab" id="wf-tab-files" data-tab="files" aria-controls="wf-panel-files" aria-selected="false" tabindex="-1"><Icon name="files" />Files<span class="wf-badge" data-file-count hidden></span></button>
-            <button class="wf-ib" type="button" data-close-inspector aria-label="Hide panel"><Icon name="xmark" /></button>
+        <aside class="wf-inspector" id="wf-inspector" data-inspector data-only="edit" aria-labelledby="wf-side-title">
+          <div class="wf-tabs">
+            <span class="wf-side-title" id="wf-side-title"><Icon name="edit" />Step settings</span>
+            <button class="wf-ib" type="button" data-close-inspector aria-label="Hide settings"><Icon name="xmark" /></button>
           </div>
 
           <fieldset class="wf-lock" data-lock>
-            <div class="wf-panel" id="wf-panel-step" role="tabpanel" data-panel="step" aria-labelledby="wf-tab-step">
+            <div class="wf-panel">
               <p class="wf-help" data-step-empty>Add a step, or select one in the list, to edit its settings.</p>
               <div class="wf-editor" data-step-editor hidden>
                 <div class="wf-step-head"><span class="wf-chip-icon" data-step-icon></span><span class="wf-label" data-step-heading></span></div>
@@ -101,6 +132,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
                 <label class="wf-field"><span class="wf-label">Action</span><select data-edit></select></label>
                 <label class="wf-field" data-setting hidden><span class="wf-label" data-label></span></label>
                 <p class="wf-help" id="workflow-setting-hint" data-field-hint hidden></p>
+                <p class="wf-note" data-step-note hidden></p>
                 <dl class="wf-facts">
                   <div><dt>Turns</dt><dd data-step-route></dd></div>
                   <div><dt>Runs</dt><dd data-scope></dd></div>
@@ -110,27 +142,6 @@ const cat = categories.find((c) => c.id === 'workflows')!;
             </div>
           </fieldset>
 
-          <div class="wf-panel" id="wf-panel-files" role="tabpanel" data-panel="files" aria-labelledby="wf-tab-files" hidden>
-            <label class="wf-drop">
-              <input type="file" data-input multiple aria-describedby="batch-input-hint" />
-              <Icon name="upload" />
-              <strong>Choose files</strong>
-              <span class="wf-help" id="batch-input-hint">or drop them anywhere on the workflow</span>
-            </label>
-            <div class="wf-sub-head">
-              <span class="wf-label" data-queue-label>Files to process</span>
-              <button class="wf-btn wf-ghost" type="button" id="clear-batch" hidden>Clear</button>
-            </div>
-            <p class="wf-help" data-queue-empty>No files yet. Files stay here for more runs until you clear them.</p>
-            <ul class="wf-files" id="selection"></ul>
-            <section class="wf-results" id="batch-results" aria-labelledby="results-title" hidden>
-              <div class="wf-sub-head">
-                <span class="wf-label" id="results-title">Results</span>
-                <button class="wf-btn" type="button" id="batch-zip" hidden><Icon name="download" /><span>ZIP</span></button>
-              </div>
-              <ul class="wf-result-list" id="batch-list"></ul>
-            </section>
-          </div>
         </aside>
       </div>
 
@@ -159,6 +170,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
           <button class="wf-card wf-row" type="button" data-select aria-pressed="false">
             <span class="wf-row-title"><span class="wf-num" data-number></span><strong data-action-title></strong></span>
             <span class="wf-row-meta"><span data-module-name></span><span data-route></span><span data-scope-short></span></span>
+            <span class="wf-row-note" data-note-text hidden><Icon name="check" /><span data-note-message></span></span>
             <span class="wf-row-error" data-error-text hidden><Icon name="warning" /><span data-error-message></span></span>
           </button>
           <span class="wf-mode" data-mode tabindex="0" role="img">
@@ -221,6 +233,14 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-grow { flex: 1; }
 
   .wf-top { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem 0.4rem 0.75rem; background: var(--app-bar); border-bottom: 1px solid var(--app-line); flex-wrap: wrap; }
+  .wf[data-view='edit'] [data-only='run'], .wf[data-view='run'] [data-only='edit'] { display: none !important; }
+  .wf-group { display: contents; }
+  .wf-switch { display: inline-flex; flex: none; padding: 3px; margin-left: 0.4rem; border: 1px solid var(--app-line); border-radius: 10px; background: var(--app-side); }
+  .wf-switch button { display: inline-flex; align-items: center; gap: 0.4rem; height: 32px; padding: 0 1rem; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 0.92rem; font-weight: 700; cursor: pointer; }
+  .wf-switch button:hover:not(:disabled) { color: var(--fg); }
+  .wf-switch button[aria-pressed='true'] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 3px rgb(0 0 0 / 0.14); }
+  .wf-switch button[aria-pressed='true'] .icon { color: var(--accent); }
+  .wf-switch button:disabled { cursor: default; opacity: 0.6; }
   .wf-acts { display: flex; align-items: center; gap: 0.15rem; flex: 1; min-width: 0; flex-wrap: wrap; margin-left: 0.5rem; }
   .wf-sep { width: 1px; height: 18px; margin: 0 0.35rem; background: var(--app-line); }
   .wf-acts .wf-primary { margin: 0 0.3rem; }
@@ -269,11 +289,12 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-search .icon svg { width: 15px; height: 15px; }
   .wf .wf-search input { width: 100%; padding-left: 1.8rem; }
   .wf-add-row select { flex: 2 1 14rem; }
-  .wf-end .wf-card { display: flex; align-items: center; gap: 0.6rem; background: none; }
+  .wf-end .wf-card { background: none; }
+  .wf[data-view='run'] .wf-end .wf-card { background: var(--surface); }
 
   .wf-row { cursor: pointer; gap: 0.15rem; }
   .wf-row:hover { background: var(--app-hover); }
-  .wf-step[data-selected] .wf-row { border-color: var(--module-color); box-shadow: inset 0 0 0 1px var(--module-color); background: color-mix(in srgb, var(--module-color) 7%, var(--surface)); }
+  .wf[data-view='edit'] .wf-step[data-selected] .wf-row { border-color: var(--module-color); box-shadow: inset 0 0 0 1px var(--module-color); background: color-mix(in srgb, var(--module-color) 7%, var(--surface)); }
   .wf-row-title { display: flex; align-items: baseline; gap: 0.45rem; min-width: 0; }
   .wf-row-title strong { font-weight: 600; overflow-wrap: anywhere; }
   .wf-num { color: var(--muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
@@ -281,10 +302,29 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-row-meta > span + span::before { content: '·'; margin-right: 0.4rem; }
   .wf-row-meta > span:first-child { color: var(--module-color); font-weight: 600; }
   .wf-step[data-error] .wf-row { border-color: var(--error); box-shadow: inset 3px 0 0 var(--error); }
-  .wf-step[data-error][data-selected] .wf-row { box-shadow: inset 3px 0 0 var(--error), inset 0 0 0 1px var(--error); }
+  .wf[data-view='edit'] .wf-step[data-error][data-selected] .wf-row { box-shadow: inset 3px 0 0 var(--error), inset 0 0 0 1px var(--error); }
   .wf-row-error { display: flex; align-items: flex-start; gap: 0.35rem; margin-top: 0.15rem; color: var(--error); font-size: 0.78rem; font-weight: 600; }
   .wf-row-error .icon svg { width: 15px; height: 15px; margin-top: 1px; }
   .wf-error { margin: 0; padding: 0.5rem 0.6rem; border: 1px solid color-mix(in srgb, var(--error) 40%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--error) 8%, transparent); color: var(--error); font-size: 0.8rem; font-weight: 600; }
+  .wf-step[data-noop] .wf-row { border-style: dashed; }
+  .wf-step[data-noop] .wf-row-title strong { color: var(--muted); }
+  .wf-row-note { display: flex; align-items: flex-start; gap: 0.35rem; margin-top: 0.15rem; color: var(--muted); font-size: 0.78rem; }
+  .wf-row-note .icon svg { width: 15px; height: 15px; margin-top: 1px; }
+  .wf-note { margin: 0; padding: 0.5rem 0.6rem; border: 1px dashed var(--app-line); border-radius: 8px; color: var(--muted); font-size: 0.8rem; }
+  .wf-step[data-running] .wf-row { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .wf-step[data-running] .wf-dot { animation: wf-pulse 1s ease-in-out infinite alternate; }
+  @keyframes wf-pulse { to { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); } }
+  .wf[data-view='run'] .wf-row { cursor: default; }
+  .wf[data-view='run'] .wf-row:hover { background: var(--surface); }
+  .wf[data-view='run'] .wf-row-acts { display: none; }
+  .wf[data-view='run'] .wf input.wf-name:hover, .wf[data-view='run'] input.wf-name:hover { background: none; }
+  .wf-bigdrop { position: relative; display: grid; justify-items: center; align-content: center; gap: 0.35rem; min-height: 190px; padding: 1.5rem 1rem; border: 2px dashed color-mix(in srgb, var(--fg) 22%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 4%, transparent); text-align: center; cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
+  .wf-bigdrop:hover, .wf-bigdrop:focus-within, .wf.wf-over .wf-bigdrop { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+  .wf-bigdrop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .wf-bigdrop > .icon svg { width: 34px; height: 34px; color: var(--accent); }
+  .wf-bigdrop strong { font-size: 1.1rem; }
+  .wf-bigdrop:has(input:disabled) { opacity: 0.6; cursor: default; }
+  .wf-end-head { display: flex; align-items: center; gap: 0.6rem; }
   .wf-row-acts { display: flex; gap: 0.1rem; opacity: 0; }
   .wf-step:is(:hover, :focus-within, [data-selected]) .wf-row-acts { opacity: 1; }
 
@@ -300,6 +340,8 @@ const cat = categories.find((c) => c.id === 'workflows')!;
 
   .wf-inspector { width: 310px; min-height: 0; overflow-y: auto; background: var(--app-side); border-left: 1px solid var(--app-line); }
   .wf-tabs { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 0.2rem; padding: 0.45rem 0.5rem; background: var(--app-side); border-bottom: 1px solid var(--app-line); }
+  .wf-side-title { display: inline-flex; align-items: center; gap: 0.4rem; height: 30px; padding: 0 0.3rem; font-weight: 700; font-size: 0.86rem; }
+  .wf-side-title .icon { color: var(--accent); }
   .wf-tab { display: inline-flex; align-items: center; gap: 0.4rem; height: 30px; padding: 0 0.7rem; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; }
   .wf-tab:hover { background: var(--app-hover); color: var(--fg); }
   .wf-tab[aria-selected='true'] { background: var(--app-selected); color: var(--fg); }
@@ -330,8 +372,9 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-files li + li { border-top: 1px solid color-mix(in srgb, var(--app-line) 60%, transparent); }
   .wf-files .wf-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wf-files .wf-size { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .wf-results { display: grid; gap: 0.4rem; padding-top: 0.6rem; border-top: 1px solid var(--app-line); }
+  .wf-results { display: grid; gap: 0.4rem; }
   .wf-result-list { gap: 0.5rem; }
+  .wf-result-list li .wf-note-line { color: var(--muted); }
   .wf-result-list li { display: grid; gap: 0.4rem; padding: 0.55rem 0.6rem; border: 1px solid var(--app-line); border-radius: 8px; background: var(--surface); font-size: 0.8rem; overflow-wrap: anywhere; }
   .wf-result-list li[data-kind='error'] { color: var(--error); }
   .wf-result-list .wf-from { color: var(--muted); }
@@ -352,6 +395,8 @@ const cat = categories.find((c) => c.id === 'workflows')!;
     .wf { height: clamp(520px, calc(100dvh - 2rem), 900px); }
     .wf-acts .wf-btn > span:not(.icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .wf-acts .wf-btn { width: 32px; padding: 0; }
+    .wf-switch { order: 0; margin-left: 0; }
+    .wf-switch button { padding: 0 0.7rem; }
     .wf-top { justify-content: space-between; }
     .wf-acts { order: 1; flex-basis: 100%; margin-left: 0; }
     .wf-sep { margin: 0 0.15rem; }

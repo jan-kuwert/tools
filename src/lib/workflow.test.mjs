@@ -66,6 +66,22 @@ test('chain fans out, processes compatible outputs, then collects them in order'
   assert.match(failures[0], /Step 2.*b/);
 });
 
+test('steps that would not change a file are skipped and reported', async () => {
+  const calls = [], skipped = [], successes = [];
+  const file = (name, type) => new File(['x'], name, { type });
+  const workflow = { ...example, input: 'image', steps: [{ action: 'convert', value: 'JPEG' }, { action: 'gzip' }] };
+  await executeWorkflow([file('a.jpeg', 'jpeg'), file('b.png', 'png')], workflow, new AbortController().signal, {
+    progress() {}, failure() {}, success: f => successes.push(f.name),
+    skipped: (source, step, reason) => skipped.push([source, step, reason]),
+  }, async f => f.type, async (files, step) => {
+    calls.push([step.action, files.map(f => f.name)]);
+    return step.action === 'convert' ? [file('b.jpeg', 'jpeg')] : [file(`${files[0].name}.gz`, 'gzip')];
+  });
+  assert.deepEqual(calls, [['gzip', ['a.jpeg']], ['convert', ['b.png']], ['gzip', ['b.jpeg']]]);
+  assert.deepEqual(skipped, [['a.jpeg', 0, 'already JPEG']]);
+  assert.deepEqual(successes, ['a.jpeg.gz', 'b.jpeg.gz']);
+});
+
 test('every edge in the chain is checked, including the first', () => {
   assert.throws(() => parseRecipe({ ...example, input: 'pdf' }), /Step 1/);
   assert.throws(() => parseRecipe({ ...example, steps: [...example.steps, { action: 'rotate' }] }), /Step 5/);

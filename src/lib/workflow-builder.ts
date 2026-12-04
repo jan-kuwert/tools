@@ -1,6 +1,6 @@
 import { cleanStem, downloadBlob } from './save';
-import { fileAccept } from './workflow/formats';
-import { actions, compatible, inputGroups, outputType, parseRecipe, typeLabel, type ActionId, type Recipe, type Step } from './workflow';
+import { describeType, fileAccept } from './workflow/formats';
+import { actions, compatible, inputGroups, outputType, parseRecipe, skipReason, typeLabel, type ActionId, type Recipe, type Step } from './workflow';
 
 const libraryPrefix = 'tools:workflow:v1:';
 const choices = new Map<string, ActionId[]>();
@@ -26,7 +26,7 @@ const needs = (id: ActionId) => {
   return (Array.isArray(input) ? input : [input]).map(typeLabel).join(' or ');
 };
 
-interface Check { before: string; after: string; problem?: string }
+interface Check { before: string; after: string; problem?: string; note?: string }
 /** Every step gets a verdict, so one broken step doesn't hide what the rest of the chain does. */
 function check(start: string, steps: Step[]): Check[] {
   let type = start;
@@ -52,16 +52,18 @@ function check(start: string, steps: Step[]): Check[] {
           : `Enter ${field.label.toLowerCase()}.`;
       }
     }
+    const skip = problem ? undefined : skipReason(before, step);
+    const note = skip && `Does nothing here: the files are ${skip}. It is skipped when the workflow runs.`;
     type = outputType(type, step);
-    return { before, after: type, problem };
+    return { before, after: type, problem, note };
   });
 }
 const query = <T extends HTMLElement>(root: ParentNode, key: string) => root.querySelector<T>(`[data-${key}]`)!;
 
-export type Panel = 'step' | 'files';
+export type View = 'edit' | 'run';
 type Focus = 'row' | 'edit' | 'setting';
 
-export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b: boolean): void; showPanel(name: Panel): void } {
+export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b: boolean): void; view(): View; setView(v: View): void } {
   const root = document.querySelector<HTMLElement>('[data-workflow-builder]')!;
   const el = <T extends HTMLElement>(key: string) => query<T>(root, key);
   const name = el<HTMLInputElement>('name');
@@ -83,8 +85,7 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
   const importer = el<HTMLInputElement>('json');
   const inspector = el('inspector');
   const toggleInspector = el<HTMLButtonElement>('toggle-inspector');
-  const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tab]'));
-  const panels = Array.from(root.querySelectorAll<HTMLElement>('[data-panel]'));
+  const viewButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-view-btn]'));
   const compact = matchMedia('(max-width: 760px)');
   const message = (text: string) => { el('notice').textContent = text; };
   const toast = el('toast');
@@ -180,7 +181,7 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
   undoButton.onclick = () => travel(-1);
   redoButton.onclick = () => travel(1);
   document.addEventListener('keydown', e => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || view !== 'edit') return;
     const key = e.key.toLowerCase();
     if (key !== 'z' && key !== 'y') return;
     // Text fields keep their own undo for typing.
@@ -194,24 +195,19 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     inspector.hidden = compact.matches && !open;
     toggleInspector.setAttribute('aria-expanded', String(!inspector.hidden));
   }
-  function showPanel(panel: Panel, reveal = true) {
-    for (const tab of tabs) {
-      const on = tab.dataset.tab === panel;
-      tab.setAttribute('aria-selected', String(on));
-      tab.tabIndex = on ? 0 : -1;
-    }
-    for (const p of panels) p.hidden = p.dataset.panel !== panel;
-    if (reveal) setInspector(true);
+  /** Edit builds the workflow; Run locks it and turns the first step into the place to drop files. */
+  let view: View = 'edit';
+  function setView(next: View) {
+    view = next;
+    root.dataset.view = next;
+    for (const b of viewButtons) b.setAttribute('aria-pressed', String(b.dataset.viewBtn === next));
+    list.inert = next === 'run';
+    name.readOnly = next === 'run';
+    if (menu.matches(':popover-open')) menu.hidePopover();
+    setInspector(false);
+    changed();
   }
-  tabs.forEach((tab, i) => {
-    tab.onclick = () => showPanel(tab.dataset.tab as Panel);
-    tab.onkeydown = e => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      const other = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-      showPanel(other.dataset.tab as Panel);
-      other.focus();
-    };
-  });
+  for (const b of viewButtons) b.onclick = () => setView(b.dataset.viewBtn as View);
   toggleInspector.onclick = () => setInspector(!!inspector.hidden);
   el('close-inspector').onclick = () => { setInspector(false); toggleInspector.focus(); };
   compact.addEventListener('change', () => setInspector(false));
@@ -266,6 +262,7 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     if (selected && !steps.includes(selected)) selected = undefined;
     const picker = document.querySelector<HTMLInputElement>('[data-input]');
     if (picker) picker.accept = fileAccept(startingType);
+    el('drop-accepts').textContent = startingType === 'any' ? 'Any file type' : describeType(startingType);
     category.replaceChildren(...inputGroups.map(g => new Option(g.label, g.value)));
     category.value = group.value;
     kind.replaceChildren(...formatsFor(group).map(f => new Option(f.label, f.value)));
@@ -284,6 +281,9 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
       row.style.setProperty('--module-color', `var(--c-${spec.module})`);
       row.toggleAttribute('data-selected', step === selected);
       row.toggleAttribute('data-error', !!issue);
+      row.toggleAttribute('data-noop', !!checks[i].note);
+      part('note-text').hidden = !checks[i].note;
+      query(part('note-text'), 'note-message').textContent = checks[i].note ?? '';
       part('module-icon').append(module.content.cloneNode(true));
       part('number').textContent = `${i + 1}.`;
       part('action-title').textContent = title(step);
@@ -298,8 +298,7 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
       pick.onclick = () => {
         selected = step;
         render();
-        showPanel('step', compact.matches);
-        if (compact.matches) edit.focus();
+        if (compact.matches) { setInspector(true); edit.focus(); }
       };
 
       const tip = spec.cloud ? 'Cloud: sends files to a server for this step.' : 'Local: runs on your device.';
@@ -373,8 +372,10 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     el('step-icon').replaceChildren(module.content.cloneNode(true));
     el('step-heading').textContent = `Step ${i + 1} · ${module.dataset.title}`;
     const describe = () => {
-      const { after, problem: issue } = checks[i];
+      const { after, problem: issue, note } = checks[i];
       el('step-route').textContent = `${typeLabel(before)} → ${typeLabel(after)}`;
+      el('step-note').hidden = !note;
+      el('step-note').textContent = note ?? '';
       const error = el('step-error');
       error.hidden = !issue;
       error.textContent = issue ?? '';
@@ -421,9 +422,10 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
       if (max !== undefined) control.max = String(max);
     } else { control.type = 'text'; control.maxLength = 4096; }
     control.required = true;
-    if (help) {
+    const passes = ['convert', 'audioConvert', 'audioCloud'].includes(step.action) ? 'Files that already have this format pass through unchanged.' : '';
+    if (help || passes) {
       hint.hidden = false;
-      hint.textContent = help;
+      hint.textContent = [help, passes].filter(Boolean).join(' ');
       control.setAttribute('aria-describedby', `${hint.id} workflow-step-error`);
     }
     control.value = String(step.value ?? initial);
@@ -441,6 +443,8 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
       const row = list.children[i];
       query(row, 'action-title').textContent = title(step);
       row.toggleAttribute('data-error', !!checks[i].problem);
+      row.toggleAttribute('data-noop', !!checks[i].note);
+      query(row, 'note-text').hidden = !checks[i].note;
       query(row, 'error-text').hidden = !checks[i].problem;
       query(row, 'error-message').textContent = checks[i].problem ?? '';
       describe();
@@ -478,7 +482,6 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     steps.push(selected);
     search.value = '';
     render();
-    showPanel('step', false);
     next.focus();
     message(`Added step ${steps.length}: ${actions[selected.action].label}.`);
   };
@@ -489,8 +492,8 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     search.value = '';
     steps = r.steps;
     selected = steps[0];
+    setView('edit');
     render();
-    showPanel('step', false);
   };
   el('new').onclick = () => {
     open({ version: 1, name: '', input: inputGroups[0].value, steps: [] });
@@ -616,11 +619,13 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
       handoff.dispatchEvent(new Event('change'));
     } catch { message('The workflow from the text editor could not be opened.'); }
   }
+  setView('edit');
   render();
   return {
     recipe,
     problem,
     setBusy(b) { busy = b; lock(); },
-    showPanel,
+    view: () => view,
+    setView,
   };
 }
