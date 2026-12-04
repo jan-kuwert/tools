@@ -62,7 +62,7 @@ export default async function checkWorkflow() {
   const stuck = document.querySelectorAll('.wf-chip[data-state="failed"]');
   assert(stuck.length === 1 && stuck[0].textContent.includes('invalid.png') && !document.querySelector('.wf-spin'),
     'The failed file should stay where it failed with an error, and nothing should still spin');
-  assert(document.querySelectorAll('#batch-list .wf-from .icon').length === 2 && q('[data-queue-head]').hidden,
+  assert(document.querySelectorAll('#batch-list .wf-out').length === 2 && q('[data-queue-head]').hidden,
     'Finished files should be checked off in the result and leave the input');
 
   // Capture an individual download and inspect the actual output, not just its file name.
@@ -71,7 +71,7 @@ export default async function checkWorkflow() {
   let download;
   HTMLAnchorElement.prototype.click = function () { download = fetch(this.href).then(r => r.blob()); };
   try {
-    q('#batch-list .btn-primary').click();
+    q('#batch-list [data-download]').click();
     await wait(() => download);
     const { loadPdf } = await import(new URL('src/lib/pdf.ts', q('link[rel~="icon"]').href).href);
     const { doc } = await loadPdf(await download);

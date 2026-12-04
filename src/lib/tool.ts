@@ -2,7 +2,7 @@
 
 import { saveBarFor } from './save.ts';
 
-export { createSaveBar, downloadBlob, hasOutputs, publishOutput, saveBarFor, textTypes, type SaveBar } from './save.ts';
+export { createSaveBar, downloadBlob, hasOutputs, publishOutput, saveBarFor, textTypes, type OutputGroup, type SaveBar } from './save.ts';
 
 export interface Result {
   name: string;

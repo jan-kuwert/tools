@@ -3,16 +3,18 @@
 
 const published = new WeakMap<Blob, Set<string>>();
 
+/** Files from one batch (a workflow run) that the Outputs panel shows as one card. */
+export interface OutputGroup { id: string; name: string }
 /**
- * Hand a file to the home hub's shared Outputs panel (message `{ type: 'tools:output', name, blob }`).
+ * Hand a file to the home hub's shared Outputs panel (message `{ type: 'tools:output', name, blob, group? }`).
  * No-op outside the hub frame; the same Blob under the same name is published once.
  */
-export const publishOutput = (blob: Blob, name: string): void => {
+export const publishOutput = (blob: Blob, name: string, group?: OutputGroup): void => {
   if (window === parent) return;
   const names = published.get(blob) ?? new Set<string>();
   if (names.has(name)) return;
   published.set(blob, names.add(name));
-  parent.postMessage({ type: 'tools:output', name, blob }, location.origin);
+  parent.postMessage({ type: 'tools:output', name, blob, group }, location.origin);
 };
 
 /** True when the page runs inside the home hub, which provides the shared Outputs panel. */

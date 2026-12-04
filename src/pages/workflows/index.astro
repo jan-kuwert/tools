@@ -38,7 +38,6 @@ const cat = categories.find((c) => c.id === 'workflows')!;
           </span>
           <span class="wf-grow"></span>
           <span class="wf-group" data-only="run">
-            <button class="wf-btn" type="button" id="batch-zip" hidden title="Download all processed files as one ZIP"><Icon name="download" /><span>Download all (ZIP)</span></button>
             <button class="wf-btn wf-primary" type="button" id="run-batch" disabled><Icon name="play" /><span data-run-label>Run</span></button>
             <button class="wf-btn wf-stop" type="button" id="stop-batch" hidden title="Stop the workflow. Files that aren’t finished go back to the input."><Icon name="stop" /><span>Stop</span></button>
           </span>
@@ -106,9 +105,10 @@ const cat = categories.find((c) => c.id === 'workflows')!;
                   <span class="wf-dot"><Icon name="download" /></span>
                   <div class="wf-card">
                     <div class="wf-end-head">
-                      <span class="wf-label">Result</span><span data-output></span>
+                      <span class="wf-label">Result</span><span data-output></span><span class="wf-count" data-only="run" data-result-count></span>
                       <span class="wf-grow"></span>
-                      <button class="wf-btn wf-ghost" type="button" data-only="run" data-clear-results hidden><Icon name="xmark" /><span>Clear results</span></button>
+                      <button class="wf-btn wf-ghost" type="button" data-only="run" data-clear-results hidden title="Remove all processed files from the list"><Icon name="xmark" /><span>Clear</span></button>
+                      <button class="wf-btn wf-solid" type="button" data-only="run" id="batch-zip" hidden><Icon name="download" /><span>Download all</span></button>
                     </div>
                     <p class="wf-help" data-only="run" data-results-empty>Processed files appear here after you run the workflow.</p>
                     <section class="wf-results" id="batch-results" data-only="run" aria-label="Processed files" hidden>
@@ -181,6 +181,19 @@ const cat = categories.find((c) => c.id === 'workflows')!;
         </form>
       </dialog>
 
+      <dialog class="wf-dlg wf-preview" data-preview aria-labelledby="wf-preview-title">
+        <div class="wf-preview-head">
+          <strong id="wf-preview-title" data-preview-title></strong>
+          <span class="wf-help" data-preview-meta></span>
+          <span class="wf-grow"></span>
+          <button class="wf-ib" type="button" data-preview-prev aria-label="Previous file" title="Previous file (←)"><Icon name="arrow-left" /></button>
+          <button class="wf-ib" type="button" data-preview-next aria-label="Next file" title="Next file (→)"><Icon name="arrow-right" /></button>
+          <button class="wf-ib" type="button" data-preview-close aria-label="Close preview"><Icon name="xmark" /></button>
+        </div>
+        <div class="wf-preview-body" data-preview-body></div>
+        <div class="wf-preview-save" data-preview-save></div>
+      </dialog>
+
       <template data-row>
         <li class="wf-node wf-step">
           <span class="wf-dot" data-module-icon></span>
@@ -207,6 +220,8 @@ const cat = categories.find((c) => c.id === 'workflows')!;
       <template data-icon="warning"><Icon name="warning" /></template>
       <template data-icon="clock"><Icon name="clock" /></template>
       <template data-icon="cloud"><Icon name="cloud" /></template>
+      <template data-icon="download"><Icon name="download" /></template>
+      <template data-icon="eye"><Icon name="eye" /></template>
       <template data-icon="trash"><Icon name="trash" /></template>
     </section>
   </div>
@@ -398,17 +413,35 @@ const cat = categories.find((c) => c.id === 'workflows')!;
 
   .wf-sub-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 30px; margin-top: 0.3rem; }
   .wf-results { display: grid; gap: 0.4rem; }
-  .wf-result-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-  .wf-result-list li .wf-note-line { color: var(--muted); }
-  .wf-result-list li { display: grid; gap: 0.4rem; padding: 0.55rem 0.6rem; border: 1px solid var(--app-line); border-radius: 8px; background: var(--surface); font-size: 0.8rem; overflow-wrap: anywhere; }
-  .wf-result-list li[data-kind='error'] { color: var(--error); }
-  .wf-result-list .save-actions { flex-wrap: wrap; }
-  .wf-result-list .save-actions > * { flex: 1 1 auto; white-space: nowrap; }
-  .wf-result-list .wf-from { display: flex; align-items: flex-start; gap: 0.35rem; color: var(--muted); }
-  .wf-result-list .wf-from .icon { color: var(--local); }
-  .wf-result-list .wf-from .icon svg { width: 16px; height: 16px; display: block; }
-  @media (prefers-reduced-motion: no-preference) { .wf-result-list li { animation: wf-in 0.25s ease-out; } }
+  .wf-result-list { list-style: none; margin: 0; padding: 0; display: grid; max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--app-line); border-radius: 8px; background: var(--surface); overflow: hidden; }
+  .wf-result-list:empty { display: none; }
+  .wf-out { display: flex; align-items: center; gap: 0.25rem; min-width: 0; padding-right: 0.25rem; }
+  .wf-out + .wf-out { border-top: 1px solid color-mix(in srgb, var(--app-line) 60%, transparent); }
+  .wf-out:hover { background: var(--app-hover); }
+  .wf-out-open { flex: 1; display: flex; align-items: center; gap: 0.5rem; min-width: 0; padding: 0.2rem 0.4rem 0.2rem 0.5rem; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: zoom-in; }
+  .wf-out-open > .icon { flex: none; color: var(--local); }
+  .wf-out-open > .icon svg { width: 16px; height: 16px; display: block; }
+  .wf-thumb { flex: none; display: grid; place-items: center; width: 30px; height: 30px; overflow: hidden; border: 1px solid var(--app-line); border-radius: 6px; background: repeating-conic-gradient(color-mix(in srgb, var(--fg) 7%, transparent) 0 25%, transparent 0 50%) 0 0 / 10px 10px; color: var(--muted); }
+  .wf-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .wf-thumb .icon svg { width: 18px; height: 18px; }
+  .wf-out-text { display: grid; min-width: 0; line-height: 1.25; }
+  .wf-out-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.82rem; font-weight: 600; }
+  .wf-out-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.74rem; }
+  @media (prefers-reduced-motion: no-preference) { .wf-out { animation: wf-in 0.25s ease-out; } }
   @keyframes wf-in { from { opacity: 0; translate: 0 -6px; } }
+  .wf-count { color: var(--muted); font-size: 0.78rem; }
+  .wf-dlg.wf-preview { width: min(56rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); padding: 0; overflow: hidden; }
+  .wf-preview[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .wf-preview-head { display: flex; align-items: center; gap: 0.5rem; min-width: 0; padding: 0.5rem 0.5rem 0.5rem 1rem; border-bottom: 1px solid var(--app-line); }
+  .wf-preview-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wf-preview-head .wf-help { white-space: nowrap; }
+  .wf-preview-body { display: grid; place-items: center; min-height: 12rem; overflow: auto; background: var(--app-bg); }
+  .wf-preview-body img { display: block; max-width: 100%; max-height: min(65dvh, 40rem); object-fit: contain; background: repeating-conic-gradient(color-mix(in srgb, var(--fg) 7%, transparent) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+  .wf-preview-body iframe { width: 100%; height: min(65dvh, 40rem); border: 0; background: #fff; }
+  .wf-preview-body audio { width: min(100% - 2rem, 30rem); margin: 2rem 1rem; }
+  .wf-preview-body pre { align-self: stretch; justify-self: stretch; margin: 0; padding: 0.75rem 1rem; max-height: min(65dvh, 40rem); overflow: auto; font-size: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .wf-preview-body > p { margin: 2rem 1rem; color: var(--muted); text-align: center; }
+  .wf-preview-save { padding: 0.75rem 1rem; border-top: 1px solid var(--app-line); }
   .wf-stop { background: var(--error); color: #fff; margin: 0 0.3rem; }
   .wf-stop:hover:not(:disabled) { background: color-mix(in srgb, var(--error) 85%, #000); color: #fff; }
   .wf-stop .icon svg { fill: currentColor; width: 14px; height: 14px; }

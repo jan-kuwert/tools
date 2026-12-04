@@ -1,12 +1,24 @@
 import { archiveFiles, createZip } from './archive';
-import { downloadBlob, el, formatBytes, saveBarFor } from './tool';
+import { downloadBlob, el, formatBytes, publishOutput, saveBarFor } from './tool';
 import { actions, type Recipe, type Step } from './workflow';
 import { setupBuilder } from './workflow-builder';
 import { runBatch } from './workflow-runner';
 
 /** A file in a run. `step` -1 is the input; `origin` holds positions in the run's batch. */
 type Chip = { id: number; name: string; origin: number[]; step: number; state: 'queued' | 'running' | 'waiting' | 'failed'; message?: string };
-type Output = { file: File; origin: number[]; item: HTMLLIElement; run: number };
+type Output = { file: File; source: string; notes: string[]; origin: number[]; item: HTMLLIElement; run: number; url?: string };
+type Kind = 'image' | 'pdf' | 'audio' | 'text' | 'other';
+
+const extOf = (name: string) => /\.([^./]+)$/.exec(name)?.[1].toLowerCase() ?? '';
+function kindOf(file: File): Kind {
+  const ext = extOf(file.name), type = file.type;
+  if (/^image\/(png|jpeg|webp|gif|svg\+xml|avif)$/.test(type) || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'avif'].includes(ext)) return 'image';
+  if (type === 'application/pdf' || ext === 'pdf') return 'pdf';
+  if (type.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'oga', 'opus', 'm4a', 'aac', 'flac', 'weba'].includes(ext)) return 'audio';
+  if (/^text\/|json|xml|javascript/.test(type) || ['txt', 'json', 'md', 'markdown', 'csv', 'css', 'js', 'mjs', 'html', 'htm', 'gpx', 'xml', 'svg'].includes(ext)) return 'text';
+  return 'other';
+}
+const kindIcon: Record<Kind, string> = { image: 'images', pdf: 'pdf', audio: 'audio', text: 'text', other: 'files' };
 
 export function initWorkflowApp() {
   const builder = setupBuilder();
@@ -25,8 +37,10 @@ export function initWorkflowApp() {
   const status = $('#batch-status');
   const cloudDialog = $<HTMLDialogElement>('[data-cloud-dlg]');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const preview = $<HTMLDialogElement>('[data-preview]');
   const stepRows = () => Array.from(root.querySelectorAll<HTMLElement>('[data-steps] > li'));
-  const icon = (n: string) => root.querySelector<HTMLTemplateElement>(`template[data-icon="${n}"]`)!.content.cloneNode(true);
+  const icon = (n: string) => (root.querySelector<HTMLTemplateElement>(`template[data-icon="${n}"]`)
+    ?? root.querySelector<HTMLTemplateElement>(`template[data-module="${n}"]`))!.content.cloneNode(true);
   const plural = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
   const selected: File[] = [];
   const live = new Map<number, Chip>();
@@ -45,8 +59,10 @@ export function initWorkflowApp() {
     $('[data-run-label]').textContent = selected.length ? `Run on ${plural(selected.length)}` : 'Run';
     run.hidden = running;
     stop.hidden = !running;
-    zip.hidden = outputs.length < 2;
-    zip.disabled = running;
+    zip.hidden = !outputs.length;
+    zip.disabled = running && outputs.length > 1;
+    zip.title = outputs.length > 1 ? `Download all ${outputs.length} files as one ZIP` : 'Download the file';
+    $('[data-result-count]').textContent = outputs.length ? `· ${plural(outputs.length)}` : '';
     clearResults.hidden = running || (!outputs.length && !failed.length);
     const issue = $('[data-run-problem]');
     issue.hidden = !problem || running;
@@ -162,7 +178,7 @@ export function initWorkflowApp() {
     picker.focus();
   };
   clearResults.onclick = () => {
-    for (const o of outputs) o.item.remove();
+    for (const o of outputs) drop(o);
     outputs = [];
     failed = [];
     render();
@@ -170,6 +186,77 @@ export function initWorkflowApp() {
     status.textContent = 'Cleared the results.';
   };
   stop.onclick = () => controller?.abort();
+
+  function drop(o: Output) {
+    o.item.remove();
+    if (o.url) URL.revokeObjectURL(o.url);
+  }
+  /** One compact line per processed file; the preview holds the bigger view and the save options. */
+  function row(o: Output) {
+    const { file } = o;
+    const kind = kindOf(file);
+    const thumb = el('span', { className: 'wf-thumb' });
+    if (kind === 'image') {
+      o.url = URL.createObjectURL(file);
+      thumb.append(el('img', { src: o.url, alt: '', loading: 'lazy', decoding: 'async' }));
+    } else thumb.append(icon(kindIcon[kind]));
+    const meta = [formatBytes(file.size), `from ${o.source}`, ...o.notes].join(' · ');
+    const open = el('button', { type: 'button', className: 'wf-out-open', title: `Preview ${file.name}` }, icon('check'), thumb,
+      el('span', { className: 'wf-out-text' }, el('strong', { textContent: file.name }), el('span', { textContent: meta })));
+    open.onclick = () => show(outputs.indexOf(o));
+    const save = el('button', { type: 'button', className: 'wf-ib', title: `Download ${file.name}` }, icon('download'));
+    save.dataset.download = '';
+    save.setAttribute('aria-label', `Download ${file.name}`);
+    save.onclick = () => downloadBlob(file, file.name);
+    o.item.className = 'wf-out';
+    o.item.replaceChildren(open, save);
+  }
+
+  let shown = -1;
+  let previewUrl: string | undefined;
+  async function show(index: number) {
+    const o = outputs[index];
+    if (!o) return;
+    shown = index;
+    const { file } = o;
+    const kind = kindOf(file);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = undefined;
+    $('[data-preview-title]').textContent = file.name;
+    $('[data-preview-meta]').textContent = `${index + 1} of ${outputs.length} · ${formatBytes(file.size)}`;
+    $<HTMLButtonElement>('[data-preview-prev]').disabled = index === 0;
+    $<HTMLButtonElement>('[data-preview-next]').disabled = index === outputs.length - 1;
+    const body = $('[data-preview-body]');
+    if (kind === 'image') body.replaceChildren(el('img', { src: o.url!, alt: file.name }));
+    else if (kind === 'pdf' || kind === 'audio') {
+      previewUrl = URL.createObjectURL(file);
+      body.replaceChildren(kind === 'pdf'
+        ? el('iframe', { src: previewUrl, title: `Preview of ${file.name}` })
+        : el('audio', { src: previewUrl, controls: true }));
+    } else if (kind === 'text') {
+      const limit = 200 * 1024;
+      const text = await file.slice(0, limit).text();
+      if (shown !== index) return;
+      body.replaceChildren(el('pre', { textContent: file.size > limit ? `${text}\n…` : text }));
+    } else body.replaceChildren(el('p', { textContent: 'No preview for this file type. Download it to open it.' }));
+    $('[data-preview-save]').replaceChildren(saveBarFor(file, file.name).el);
+    if (!preview.open) preview.showModal();
+  }
+  $('[data-preview-prev]').onclick = () => show(shown - 1);
+  $('[data-preview-next]').onclick = () => show(shown + 1);
+  $('[data-preview-close]').onclick = () => preview.close();
+  preview.addEventListener('keydown', e => {
+    if ((e.target as HTMLElement).closest('input, select, textarea, audio')) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); void show(shown - 1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); void show(shown + 1); }
+  });
+  preview.addEventListener('click', e => { if (e.target === preview) preview.close(); });
+  preview.addEventListener('close', () => {
+    $('[data-preview-body]').replaceChildren();
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = undefined;
+    outputs[shown]?.item.querySelector<HTMLElement>('.wf-out-open')?.focus();
+  });
 
   /** Uploads need consent: one dialog for the whole run lists every cloud step. */
   function confirmCloud(steps: [Step, number][]): Promise<boolean> {
@@ -196,6 +283,7 @@ export function initWorkflowApp() {
     if (controller || !selected.length) return;
     const batch = selected.splice(0);
     const runId = ++runs;
+    const group = { id: `workflow-${Date.now()}-${runId}`, name: recipe.name };
     failed = [];
     live.clear();
     batch.forEach((file, i) => live.set(i, { id: i, name: file.name, origin: [i], step: -1, state: 'queued' }));
@@ -227,11 +315,11 @@ export function initWorkflowApp() {
         success(file, source, item) {
           if (item) live.delete(item.id);
           done++;
-          const row = el('li', {},
-            el('span', { className: 'wf-from' }, icon('check'), el('span', { textContent: [`From ${source}`, ...skips.get(source) ?? []].join(' · ') })),
-            saveBarFor(file, file.name).el);
-          list.append(row);
-          outputs.push({ file, origin: item?.origin ?? [], item: row, run: runId });
+          const output: Output = { file, source, notes: skips.get(source) ?? [], origin: item?.origin ?? [], item: document.createElement('li'), run: runId };
+          row(output);
+          list.append(output.item);
+          publishOutput(file, file.name, group);
+          outputs.push(output);
           sync();
           schedule();
         },
@@ -256,7 +344,7 @@ export function initWorkflowApp() {
         back = unfinished.size;
         outputs = outputs.filter(o => {
           if (o.run !== runId || !touches(o.origin)) return true;
-          o.item.remove();
+          drop(o);
           done--;
           return false;
         });
@@ -274,6 +362,7 @@ export function initWorkflowApp() {
   };
 
   zip.onclick = async () => {
+    if (outputs.length === 1) { downloadBlob(outputs[0].file, outputs[0].file.name); return; }
     if (controller || outputs.length < 2) return;
     controller = new AbortController();
     const { signal } = controller;
