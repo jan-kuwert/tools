@@ -127,8 +127,9 @@ export async function decodeImage(file: File): Promise<{ bitmap: ImageBitmap; ty
     throw new UserError(`${file.name} could not be read. The file may be damaged.`);
   }
   if (bitmap.width * bitmap.height > MAX_PIXELS) {
+    const { width, height } = bitmap;
     bitmap.close();
-    throw tooLarge(file.name, bitmap.width, bitmap.height);
+    throw tooLarge(file.name, width, height);
   }
   return { bitmap, type: `image/${kind}` as ImageType };
 }

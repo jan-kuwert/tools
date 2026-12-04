@@ -145,7 +145,7 @@ import ToolShell from '../../components/ToolShell.astro';
         })
         .finally(() => {
           active--;
-          if (doc === preview) pump();
+          pump();
         });
     }
   }
@@ -275,21 +275,22 @@ import ToolShell from '../../components/ToolShell.astro';
     async run(files, { signal, progress }) {
       if (!loading) throw new UserError('Choose a PDF first.');
       progress('Reading PDF…');
-      const src = await loading;
+      await loading;
       throwIfAborted(signal);
       const kept = order.filter((p) => !p.deleted);
       if (!kept.length) throw new UserError('All pages are deleted. Restore at least one page.');
-      const { PDFDocument, degrees } = await import('@cantoo/pdf-lib');
-      const out = await PDFDocument.create();
-      const copied = await out.copyPages(src, kept.map((p) => p.index));
+      const { degrees } = await import('@cantoo/pdf-lib');
+      const { preparePdf, finishPdf } = await import('../../lib/pdf-compose');
+      const { doc: out, pages } = await preparePdf([{ bytes: new Uint8Array(await files[0].arrayBuffer()), indices: kept.map((p) => p.index) }]);
       kept.forEach((p, i) => {
-        const page = copied[i];
+        const page = pages[0][i];
         page.setRotation(degrees((page.getRotation().angle + p.rotation) % 360));
         out.addPage(page);
       });
+      finishPdf(out);
       throwIfAborted(signal);
       progress('Saving…');
-      const bytes = await out.save();
+      const bytes = await out.save({ updateFieldAppearances: false });
       throwIfAborted(signal);
       const name = files[0].name.replace(/\.pdf$/i, '') + '-organized.pdf';
       return [{ name, blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }), inputSize: files[0].size }];

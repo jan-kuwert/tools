@@ -14,8 +14,8 @@ ffmpeg: m4a = AAC (`audio/mp4`, faststart), flac (`audio/flac`), opus = Opus in 
 LAME (`audio/mpeg`). Optional query parameters, all in seconds unless noted:
 
 - `bitrate`: kbps, whole number 64–320, lossy formats only (422 for flac). Defaults: AAC 192, Opus 128, MP3 192.
-- `start`, `end`: the kept range `[start, end)`, sample-accurate. `end` up to 0.25 s past the probed duration is
-  clamped (browser and ffprobe durations differ by encoder padding); further is 422.
+- `start`, `end`: the kept range `[start, end)`, sample-accurate. Duration comes from the audio stream when
+  available, otherwise the container. `end` up to 0.25 s past it is clamped for encoder padding; further is 422.
 - `fade_in`, `fade_out`: default 0; together they must fit in the range.
 
 Tags are copied; cover art (JPEG/PNG) is kept for m4a, mp3 and flac, dropped for opus. The source sample rate is kept

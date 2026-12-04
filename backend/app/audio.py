@@ -81,15 +81,16 @@ async def run(*args: str) -> bytes:
 
 
 async def probe(path: str) -> tuple[float, int | None]:
-    """Returns (duration, cover stream index); raises 415 unless the file has a decodable audio stream."""
+    """Returns (audio duration, cover stream index); raises 415 for unreadable audio."""
     try:
-        info = json.loads(await run("ffprobe", "-v", "error", *INPUT_ARGS, "-of", "json",
-                                    "-show_format", "-show_streams", path))
+        info = json.loads(await run("ffprobe", "-v", "error", *INPUT_ARGS, "-of", "json", "-show_entries",
+                                    "format=duration:stream=index,codec_type,codec_name,duration:stream_disposition=attached_pic", path))
         streams = info["streams"]
-        duration = float(info["format"]["duration"])
-    except (OSError, ValueError, KeyError):
+        stream = next(s for s in streams if s.get("codec_type") == "audio")
+        duration = float(stream.get("duration") or info["format"]["duration"])
+    except (OSError, ValueError, KeyError, StopIteration):
         raise HTTPException(415, "File is not decodable audio.") from None
-    if not any(s.get("codec_type") == "audio" for s in streams) or not math.isfinite(duration):
+    if not math.isfinite(duration) or duration <= 0:
         raise HTTPException(415, "File is not decodable audio.")
     cover = next((s["index"] for s in streams if s.get("codec_type") == "video"
                   and s.get("disposition", {}).get("attached_pic") and s.get("codec_name") in COVER_CODECS), None)

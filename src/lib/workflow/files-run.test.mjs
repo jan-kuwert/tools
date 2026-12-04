@@ -29,7 +29,7 @@ test('bulk rename uses batch order and preserves folder, extension, contents and
   const files = ['dir/First.txt', 'right/Next.TXT'].map((name, i) => new File([String(i)], name, { type: 'text/plain', lastModified: 1 }));
   const result = await run(files, 'rename', '{id}-{name}');
   assert.deepEqual(result.map(f => f.name), ['dir/1-First.txt', 'right/2-Next.TXT']);
-  assert.equal(result[1].type, 'text/plain');
+  assert.equal(result[1].type, files[1].type);
   assert.equal(result[1].lastModified, 1);
   assert.equal(await result[1].text(), '1');
   await assert.rejects(run([files[0], files[0]], 'rename', '{name}'), /duplicate/);

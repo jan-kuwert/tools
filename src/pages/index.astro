@@ -381,8 +381,8 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
 </style>
 
 <script>
-  import { zip } from 'fflate';
-  import { el, formatBytes, sniff } from '../lib/tool';
+  import { archiveFiles, createZip } from '../lib/archive';
+  import { downloadBlob, el, formatBytes, sniff } from '../lib/tool';
   import { categories, tools } from '../tools';
 
   const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -487,29 +487,15 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => (toast.hidden = true), 2600);
   }
-  /** `a.txt`, `a.txt` → `a.txt`, `a (2).txt`: archive entries must be unique. */
-  function uniqueNames(names: string[]) {
-    const used = new Set<string>();
-    return names.map((n) => {
-      let name = n;
-      for (let i = 2; used.has(name.toLowerCase()); i++) name = n.replace(/(\.[^./]*)?$/, (ext) => ` (${i})${ext}`);
-      used.add(name.toLowerCase());
-      return name;
-    });
-  }
   $('[data-out-clear]').addEventListener('click', () => {
     if (confirm(`Remove all ${items.length} outputs? Download anything you still need first.`)) removeOutputs([...items]);
   });
   async function zipDownload(list: Output[], fileName: string, btn: HTMLButtonElement) {
     btn.disabled = true;
     try {
-      const names = uniqueNames(list.map((o) => o.name));
-      const entries = Object.fromEntries(await Promise.all(list.map(async (o, i) => [names[i], new Uint8Array(await o.blob.arrayBuffer())] as const)));
-      // Outputs are mostly compressed already (images, audio, PDFs, archives): store only.
-      const data = await new Promise<Uint8Array>((res, rej) => zip(entries, { level: 0 }, (err, out) => (err ? rej(err) : res(out))));
-      const url = URL.createObjectURL(new Blob([data as BlobPart], { type: 'application/zip' }));
-      el('a', { href: url, download: fileName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_') }).click();
-      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      const files = archiveFiles(list.map((o) => ({ file: new File([o.blob], o.name, { lastModified: o.time.getTime() }), dir: '' })));
+      const blob = await createZip(files, 0, new AbortController().signal, () => {});
+      downloadBlob(blob, fileName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_'));
     } catch (err) {
       console.error(err);
       alert('Could not build the ZIP. Download the files one by one instead.');
@@ -525,9 +511,10 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
   });
   addEventListener('message', (e: MessageEvent) => {
     if (e.origin !== location.origin) return;
+    const from = [...frames].find(([, r]) => r.el.contentWindow === e.source)?.[0];
+    if (!from) return;
     const d = e.data;
     if (d?.type === 'tools:output' && d.blob instanceof Blob) {
-      const from = [...frames].find(([, r]) => r.el.contentWindow === e.source)?.[0];
       const g = d.group;
       const group = g && typeof g.id === 'string' && typeof g.name === 'string' ? { id: g.id.slice(0, 100), name: g.name.slice(0, 100) || 'Batch' } : undefined;
       addOutput(d.blob, String(d.name || 'output'), categories.find((c) => c.id === from)?.label ?? 'Tool', group);

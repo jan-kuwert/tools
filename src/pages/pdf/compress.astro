@@ -36,7 +36,7 @@ import ToolShell from '../../components/ToolShell.astro';
         for (const p of ['/in.pdf', '/out.pdf']) try { fs.unlink(p); } catch {}
       }
       throwIfAborted(signal);
-            if (out.length >= f.size) return [{ name: f.name, blob: f, inputSize: f.size, note: 'Already optimized — no smaller version found' }];
+      if (out.length >= f.size) return [{ name: f.name, blob: f, inputSize: f.size, note: 'Already optimized — no smaller version found' }];
       return [{ name: f.name.replace(/(\.pdf)?$/i, '-optimized.pdf'), blob: pdfBlob(out), inputSize: f.size, note: hasSignature ? SIGNATURE_NOTE : undefined }];
     },
   });

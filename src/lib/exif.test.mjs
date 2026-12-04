@@ -41,6 +41,15 @@ test('values that do not fit their type are rejected', () => {
   assert.equal(withValue({ tag: 0x829a, type: 5, count: 1, data: new Uint8Array(8) }, '-1', true), undefined);
 });
 
+test('saving an unchanged displayed rational preserves its exact payload', () => {
+  for (const [type, value] of [[5, '2/3'], [5, '1/100000'], [10, '-2147483648']]) {
+    const entry = withValue({ tag: 0x829a, type, count: 1, data: new Uint8Array(8) }, value, true);
+    assert.ok(entry);
+    assert.equal(withValue(entry, show(entry, true), true), entry);
+    assert.equal(show(withValue(entry, '1/250', true), true), '1/250');
+  }
+});
+
 test('an EXIF with every tag removed is still a valid TIFF', () => {
   const back = parseExif(serializeExif(empty()));
   assert.deepEqual([back.ifd0, back.exif, back.gps], [[], [], []]);

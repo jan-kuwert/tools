@@ -9,6 +9,7 @@ os.environ["ALLOWED_ORIGINS"] = "https://allowed.example"
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from starlette.requests import ClientDisconnect, Request
 
 from app import main
 from app.worker import OK, Worker
@@ -100,6 +101,44 @@ def test_cors_preflight_allowed(client):
 
 def test_healthz(client):
     assert client.get("/healthz").json() == {"ok": True}
+
+
+@pytest.mark.parametrize("cancel_request", [False, True])
+def test_processing_stops_on_disconnect_or_cancellation(cancel_request):
+    async def run():
+        job_started, monitor_started = asyncio.Event(), asyncio.Event()
+        job_stopped, monitor_stopped = asyncio.Event(), asyncio.Event()
+        disconnected = asyncio.Event()
+
+        async def receive():
+            monitor_started.set()
+            try:
+                await disconnected.wait()
+                return {"type": "http.disconnect"}
+            finally:
+                monitor_stopped.set()
+
+        async def process():
+            job_started.set()
+            try:
+                await asyncio.Future()
+            finally:
+                job_stopped.set()
+
+        request = Request({"type": "http", "headers": []}, receive)
+        task = asyncio.create_task(main.unless_disconnected(request, process()))
+        await job_started.wait()
+        await monitor_started.wait()
+        if cancel_request:
+            task.cancel()
+        else:
+            disconnected.set()
+        with pytest.raises(asyncio.CancelledError if cancel_request else ClientDisconnect):
+            await task
+        assert job_stopped.is_set()
+        assert monitor_stopped.is_set()
+
+    asyncio.run(run())
 
 
 def echo(conn: Connection) -> None:

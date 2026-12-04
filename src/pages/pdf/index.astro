@@ -1,33 +1,21 @@
 ---
 // PDF category app: one combined document built from PDFs and images (reorder, rotate, delete, split, export).
 // Behaviour: src/lib/pdf-app.ts.
-import Base from '../../layouts/Base.astro';
+import AppShell from '../../components/AppShell.astro';
 import Icon from '../../components/Icon.astro';
 import AppBar from '../../components/AppBar.astro';
-import ModeBadge from '../../components/ModeBadge.astro';
 import ProgressDial from '../../components/ProgressDial.astro';
-import { categories, href, toolBySlug } from '../../tools';
+import Sidebar from '../../components/Sidebar.astro';
+import SidebarSection from '../../components/SidebarSection.astro';
+import { toolBySlug } from '../../tools';
 
-const category = categories.find((c) => c.id === 'pdf')!;
 const limits = `${toolBySlug('pdf/merge').limits} · ${toolBySlug('pdf/from-images').limits}`;
 const accept = 'application/pdf,.pdf,image/jpeg,image/png';
 // Fanned paper pages behind the empty state: [x, y, rotation°], left stack then right stack.
 const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [955, 230, -4]];
 ---
-<Base title="PDF · Tools" description={category.blurb}>
-  <div class="tool-shell" data-wide>
-    <div class="crumbs"><a href={href()}>All tools</a> / <a href={href() + '#pdf'}>PDF</a></div>
-    <div class="tool-head">
-      <h1>PDF</h1>
-      <ModeBadge mode="local" />
-    </div>
-    <p class="tool-summary">{category.blurb}</p>
-    <div class="privacy-note privacy-local" role="note">
-      <Icon name="lock" />
-      <p><strong>Runs in your browser; nothing is uploaded.</strong> <a href={href('privacy')}>How we check</a></p>
-    </div>
-
-    <section class="pdf-app" data-pdf-app data-empty aria-label="PDF">
+<AppShell category="pdf">
+    <section class="pdf-app" data-pdf-app data-sidebar-layout data-empty aria-label="PDF">
       <header class="pa-tb">
         <AppBar part="switch" current="pdf" />
         <button class="pa-tool" type="button" data-open title="Open or add PDFs and images"><Icon name="plus" /><span class="pa-tool-label">Add</span></button>
@@ -63,17 +51,16 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
       </div>
 
       <div class="pa-body">
-        <aside class="pa-side" aria-label="Files and pages">
-          <div class="pa-thumbs" data-side>
+        <Sidebar id="pdf-pages" side="left" class="pa-side" aria-label="Files and pages">
+          <SidebarSection class="pa-thumbs" data-side>
             <div class="pa-legend">
               <ul class="pa-legend-files" data-legend aria-label="Files"></ul>
               <p class="pa-legend-bar"><span data-legend-note></span><button class="pa-link" type="button" data-group>Group by file</button></p>
             </div>
             <ol class="pa-list" data-thumbs role="listbox" aria-multiselectable="true" aria-label="Pages, in output order"></ol>
             <p class="pa-hint">Drag to reorder. Arrows move, Shift extends, Ctrl/Cmd+arrows then Space picks several, Alt+arrows reorder, R rotates, Delete deletes, G switches view, Ctrl/Cmd+S exports.</p>
-          </div>
-        </aside>
-        <div class="pane-resizer" data-resize="left" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize page sidebar"></div>
+          </SidebarSection>
+        </Sidebar>
 
         <div class="pa-main">
           <div class="pa-view" data-view tabindex="0" aria-label="Page view">
@@ -124,11 +111,9 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
             <ul data-result-list></ul>
           </section>
         </div>
-        <div class="pane-resizer" data-resize="right" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize options panel"></div>
 
-        <aside class="pa-insp" aria-label="Options">
-          <div class="pa-insp-scroll">
-            <section aria-labelledby="pa-pages-title">
+        <Sidebar id="pdf-options" side="right" class="pa-insp" aria-label="Options">
+            <SidebarSection aria-labelledby="pa-pages-title">
               <h2 id="pa-pages-title">Pages</h2>
               <p class="pa-order-info" data-order-info></p>
               <p class="pa-note" data-sel-info></p>
@@ -143,9 +128,9 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
                 <button class="btn" type="button" data-act="reset"><Icon name="restart" />Reset all</button>
               </div>
               <p class="pa-note">Every PDF and image you add joins this one page order; drag pages to mix files. Deleted pages are left out of Export and Split.</p>
-            </section>
+            </SidebarSection>
 
-            <section class="pa-split" data-split aria-labelledby="pa-split-title">
+            <SidebarSection class="pa-split" data-split aria-labelledby="pa-split-title">
               <h2 id="pa-split-title">Split</h2>
               <form class="pa-form" data-split-form>
                 <fieldset>
@@ -164,9 +149,9 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
                 <p class="pa-note" id="pa-split-info" data-split-info aria-live="polite"></p>
                 <button class="btn" type="submit" data-split-run disabled><Icon name="scissor" />Split</button>
               </form>
-            </section>
+            </SidebarSection>
 
-            <section class="pa-imgopts" aria-labelledby="pa-img-title">
+            <SidebarSection class="pa-imgopts" aria-labelledby="pa-img-title">
               <h2 id="pa-img-title">Image pages</h2>
               <p class="pa-note" data-img-info></p>
               <form class="pa-form" data-img-form>
@@ -195,14 +180,13 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
                   </div>
                 </fieldset>
               </form>
-            </section>
+            </SidebarSection>
 
             <p class="warn-box" data-sig hidden>A PDF here is digitally signed. Signatures will not be valid in the new copy.</p>
             <p class="pa-limits">{limits}</p>
             <p class="visually-hidden" data-announce aria-live="polite"></p>
-          </div>
 
-          <section class="pa-export" aria-labelledby="pa-export-title">
+          <SidebarSection slot="footer" class="pa-export" aria-labelledby="pa-export-title">
             <h2 id="pa-export-title">Export</h2>
             <form class="pa-form" data-export-form>
               <fieldset>
@@ -243,8 +227,8 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
               <button class="btn btn-primary" type="submit" data-export disabled><Icon name="download" />Export PDF</button>
               <p class="pa-note" data-export-info aria-live="polite"></p>
             </form>
-          </section>
-        </aside>
+          </SidebarSection>
+        </Sidebar>
       </div>
 
       <template data-icons>
@@ -259,14 +243,11 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
         <Icon name="restart" class="i-restore" />
       </template>
     </section>
-  </div>
-</Base>
+</AppShell>
 
 <style is:global>
   .pdf-app {
     --pa-w: min(100vw - 2rem, 1440px);
-    --pa-left: 220px;
-    --pa-right: 300px;
     --paper-shadow: 0 1px 2px rgb(0 0 0 / 0.16), 0 4px 16px rgb(0 0 0 / 0.1);
     /* Source-file markers: muted hues, white text in light theme and near-black in dark (all ≥ 5:1). */
     --fm-0: light-dark(#2f62a8, #86aef0);
@@ -294,14 +275,7 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
   .pdf-app h2 { margin: 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 
   /* Toolbar */
-  .pa-tb { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; padding: 0.45rem 0.6rem; background: var(--app-bar); border-bottom: 1px solid var(--app-line); }
   .pa-group { display: flex; align-items: center; gap: 0.1rem; }
-  .pa-tool {
-    display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-width: 34px; height: 34px; padding: 0 0.5rem;
-    border: 0; border-radius: 8px; background: transparent; color: var(--fg); font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; white-space: nowrap;
-  }
-  .pa-tool:hover:not(:disabled) { background: var(--app-hover); }
-  .pa-tool:disabled { opacity: 0.4; cursor: default; }
   .pa-select, .pa-pageno input { height: 34px; padding: 0 0.45rem; border-radius: 8px; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
   .pa-pageno { gap: 0.4rem; font-size: 0.86rem; color: var(--muted); font-variant-numeric: tabular-nums; }
   .pa-pageno input { width: 4.2rem; text-align: right; }
@@ -322,14 +296,13 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
   .pa-msg[data-kind='error'] { background: color-mix(in srgb, var(--error) 10%, var(--surface)); color: var(--error); }
   .pa-msg[data-kind='error'] .pa-tool { color: inherit; }
 
-  .pa-body { flex: 1; display: grid; grid-template-columns: var(--pa-left) 0 minmax(0, 1fr) 0 var(--pa-right); min-height: 0; }
-  /* No files: the page sidebar folds away; every pane keeps its own grid track. */
-  .pdf-app[data-empty] .pa-body { grid-template-columns: 0 0 minmax(0, 1fr) 0 var(--pa-right); }
-  .pdf-app[data-empty] :is(.pa-side, [data-resize='left']) { visibility: hidden; overflow: hidden; }
+  .pa-body { flex: 1; display: grid; grid-template-columns: var(--sidebar-left, 320px) minmax(0, 1fr) var(--sidebar-right, 320px); min-height: 0; }
+  .pdf-app[data-empty] .pa-body { grid-template-columns: 0 minmax(0, 1fr) var(--sidebar-right, 320px); }
+  .pdf-app[data-empty] .pa-side { visibility: hidden; overflow: hidden; }
 
   /* Sidebar: file legend, then the page thumbnails in output order. */
-  .pa-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--app-side); border-right: 1px solid var(--app-line); }
-  .pa-thumbs { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.5rem; }
+  .pa-side { border-right: 1px solid var(--app-line); }
+  .pa-thumbs { position: relative; min-height: 0; }
   .pa-hint { margin: 0.5rem 0.25rem; font-size: 0.75rem; color: var(--muted); }
   .pa-legend { display: grid; gap: 0.15rem; padding-bottom: 0.4rem; margin-bottom: 0.25rem; border-bottom: 1px solid var(--app-line); }
   .pa-legend-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
@@ -472,13 +445,11 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
   .pa-res-actions { display: flex; gap: 0.35rem; }
 
   /* Inspector: pages, split and image options scroll; Export stays pinned at the bottom. */
-  .pa-insp { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--app-side); border-left: 1px solid var(--app-line); font-size: 0.9rem; }
-  .pa-insp-scroll { flex: 1; min-height: 0; display: grid; align-content: start; gap: 1.1rem; overflow-y: auto; overscroll-behavior: contain; padding: 1rem; }
-  .pa-insp section { display: grid; gap: 0.6rem; }
+  .pa-insp { border-left: 1px solid var(--app-line); font-size: 0.9rem; }
   .pdf-app[data-empty] .pa-insp :is(.pa-actions, [data-use-selection], .pa-split, .pa-export .pa-form > :not(button)) { display: none; }
   .pdf-app:not([data-images]) .pa-imgopts { display: none; }
   .pa-split[data-highlight] { margin: -0.5rem; padding: 0.5rem; border-radius: 10px; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
-  .pa-export { flex: none; padding: 0.85rem 1rem 1rem; background: var(--app-bar); border-top: 1px solid var(--app-line); }
+  .pa-export { background: var(--app-bar); }
   .pa-export .btn-primary { justify-content: center; }
   .pa-export .pa-form:not(:has(input[value='lossy']:checked)) .pa-lossy { display: none; }
   .pa-out { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.75rem; margin: 0; padding: 0.5rem 0.7rem; border-radius: 10px; background: var(--app-hover); font-size: 0.84rem; font-variant-numeric: tabular-nums; }
@@ -496,9 +467,6 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
   .pa-form { display: grid; gap: 0.75rem; }
   .pa-form .btn { padding: 0.45rem 0.6rem; font-size: 0.84rem; }
   .pa-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-  .pa-form legend, .pa-form .field > span { padding: 0; margin-bottom: 0.35rem; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .pa-form .field { gap: 0; }
-  .pa-form input[type='text'] { padding: 0.4rem 0.6rem; font-size: 0.88rem; }
   .pa-seg { display: flex; }
   .pa-seg label { flex: 1; text-align: center; }
   .pa-seg span { padding: 0.3rem 0.4rem; font-size: 0.84rem; }
@@ -508,21 +476,20 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
   @media (max-width: 860px) {
     .pdf-app { height: auto; }
     .pa-body, .pdf-app[data-empty] .pa-body { grid-template-columns: minmax(0, 1fr); align-content: start; }
-    .pa-body > .pane-resizer { display: none; }
     /* Stacked: page view, thumbnails, options (Export last). */
     .pdf-app[data-empty] .pa-side { display: none; }
     .pa-side { order: 2; border-right: 0; }
     .pa-main { order: 1; height: clamp(320px, 62dvh, 640px); }
     .pdf-app[data-empty] .pa-main { height: clamp(300px, 50dvh, 480px); }
-    .pa-thumbs { max-height: 300px; border-top: 1px solid var(--app-line); }
+    .pa-side > .sidebar-scroll { max-height: 300px; border-top: 1px solid var(--app-line); }
     .pa-thumbs .pa-list { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
     .pa-thumb-box { width: 72px; }
     .pa-cardsize input { width: 5rem; }
     .pa-cards { padding: 10px; gap: 8px; }
     .pa-hint { display: none; }
     .pa-insp { order: 3; border-left: 0; border-top: 1px solid var(--app-line); }
-    .pa-insp-scroll { overflow: visible; }
-    .pa-export { position: sticky; bottom: 0; z-index: 4; }
+    .pa-insp > .sidebar-scroll { overflow: visible; }
+    .pa-insp > .sidebar-footer { position: sticky; bottom: 0; z-index: 4; background: var(--app-bar); }
     .pa-tool-label { display: none; }
   }
   @media (max-width: 480px) {

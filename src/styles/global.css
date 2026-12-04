@@ -25,6 +25,10 @@
   --app-line: var(--border);                           /* dividers between panes */
   --app-hover: light-dark(rgb(0 0 0 / 0.045), rgb(255 255 255 / 0.05));
   --app-selected: color-mix(in srgb, var(--accent) 14%, transparent);
+  --sidebar-width: 320px;
+  --sidebar-padding: 1rem;
+  --sidebar-gap: 0.75rem;
+  --sidebar-section-gap: 1.5rem;
   /* One colour per app; becomes --accent inside that app (AppBar.astro, ToolShell.astro) and marks it on the start page. */
   --c-images: light-dark(#c026d3, #e879f9);
   --c-pdf: light-dark(#dc2626, #f87171);
@@ -105,6 +109,21 @@ a { color: var(--accent); }
 }
 .icon-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--fg); }
 .icon-btn:disabled { opacity: 0.3; cursor: default; }
+
+/* Shared app chrome; compact row controls keep their app-specific dimensions. */
+:is(.fl-top, .fx-top, .pa-tb, .gx-tb, .co-tb, .ie-tb, .wf-top) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; padding: 0.45rem 0.6rem;
+  background: var(--app-bar); border-bottom: 1px solid var(--app-line);
+}
+:is(.fl-btn, .fl-ib, .fx-btn, .fx-ib, .fx-sb-btn, .pa-tool, .gx-tool, .ie-tool, .wf-btn, .wf-ib) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; flex: none;
+  border: 0; border-radius: 8px; background: transparent; color: var(--fg);
+  font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+:is(.fl-btn, .fx-btn, .pa-tool, .gx-tool, .ie-tool, .wf-btn) { min-width: 34px; height: 34px; padding: 0 0.5rem; font-size: 0.86rem; }
+:is(.fl-btn, .fl-ib, .fx-btn, .fx-ib, .pa-tool, .gx-tool, .ie-tool, .wf-btn, .wf-ib):hover:not(:disabled) { background: var(--app-hover); color: var(--fg); }
+:is(.fl-btn, .fl-ib, .fx-btn, .fx-ib, .pa-tool, .gx-tool, .ie-tool, .wf-btn, .wf-ib):disabled { opacity: 0.4; cursor: default; }
+.ie-tool:focus-visible, label.ie-tool:focus-within { outline: 3px solid var(--accent); outline-offset: 1px; }
 
 /* Local/cloud marker: colourless icon, details in a tooltip (hover, or focus of the containing control). */
 .mode { position: relative; display: inline-flex; align-items: center; gap: 0.35rem; color: var(--muted); font-size: 0.85rem; font-weight: 600; white-space: nowrap; cursor: help; }
@@ -292,9 +311,46 @@ dialog form { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top:
 .save-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; min-width: 0; }
 .save-fields { display: flex; gap: 0.5rem; }
 .save-fields input[type='text'] { flex: 1; width: 0; min-width: 0; }
-.save-fields select { flex: none; }
-.save-actions { display: flex; align-items: stretch; gap: 0.5rem; }
+.save-fields select { flex: none; max-width: 50%; }
+.save-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.5rem; }
 .save-actions .btn-primary { flex: 1; }
 .save-status { margin: 0; font-size: 0.85rem; color: var(--muted); }
 .save-status:empty { display: none; }
 .save-status.error { color: var(--cloud); }
+
+/* App sidebars share one layout, section rhythm and native control sizing. */
+.app-sidebar {
+  position: relative; display: flex; flex-direction: column; flex: none; min-width: 0; min-height: 0; margin: 0;
+  width: var(--sidebar-right, var(--sidebar-width)); background: var(--app-side); color: var(--fg);
+  border: 0; border-left: 1px solid var(--app-line); font-size: 0.875rem;
+}
+.app-sidebar[data-side='left'] { width: var(--sidebar-left, var(--sidebar-width)); border-left: 0; border-right: 1px solid var(--app-line); }
+.sidebar-scroll { flex: 1; min-height: 0; min-width: 0; display: grid; align-content: start; gap: var(--sidebar-section-gap); padding: var(--sidebar-padding); overflow-y: auto; overscroll-behavior: contain; }
+.sidebar-section { display: grid; align-content: start; gap: var(--sidebar-gap); min-width: 0; margin: 0; padding: 0; border: 0; }
+.sidebar-section:not([hidden]) ~ .sidebar-section:not([hidden]) { border-top: 1px solid var(--app-line); padding-top: var(--sidebar-padding); }
+.sidebar-header, .sidebar-footer { flex: none; min-width: 0; padding: var(--sidebar-padding); background: var(--app-side); }
+.sidebar-header { border-bottom: 1px solid var(--app-line); }
+.sidebar-footer { border-top: 1px solid var(--app-line); }
+.sidebar-footer:not(:has(> :not([hidden]))) { display: none; }
+:is(.sidebar-section, .sidebar-header, .sidebar-footer) :is(h2, h3) { margin: 0; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.app-sidebar fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.app-sidebar .field { min-width: 0; gap: 0.375rem; }
+.app-sidebar :is(legend, .field > span:first-child) { padding: 0; margin: 0; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.app-sidebar legend { margin-bottom: var(--sidebar-gap); }
+.app-sidebar :is(input[type='text'], input[type='password'], input[type='number'], input[type='date'], input[type='time'], select) {
+  width: 100%; min-width: 0; height: 34px; padding: 0 0.55rem; border-radius: 8px; border-color: var(--app-line); font-size: 0.875rem;
+}
+.app-sidebar input[type='range'] { width: 100%; min-width: 0; }
+.app-sidebar label:has(> input[type='checkbox']) { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
+.app-sidebar input[type='checkbox'] { margin: 0; accent-color: var(--accent); flex: none; }
+.app-sidebar .segmented { display: flex; background: var(--app-hover); }
+.app-sidebar .segmented label { flex: 1; min-width: 0; text-align: center; }
+.app-sidebar .segmented label > span { padding: 0.3rem 0.5rem; font-size: 0.86rem; }
+.app-sidebar .btn { min-height: 34px; padding: 0.4rem 0.6rem; font-size: 0.86rem; }
+.app-sidebar .warn-box { margin: 0; }
+.app-sidebar > .sidebar-resizer { position: absolute; inset: 0 auto 0 -3px; width: 6px; height: auto; margin: 0; }
+.app-sidebar[data-side='left'] > .sidebar-resizer { left: auto; right: -3px; }
+@media (max-width: 860px) {
+  .app-sidebar, .app-sidebar[data-side='left'] { width: 100%; border-left: 0; border-right: 0; border-top: 1px solid var(--app-line); }
+  .app-sidebar > .sidebar-resizer { display: none; }
+}

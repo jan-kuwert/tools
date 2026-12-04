@@ -19,7 +19,6 @@ import {
 } from './exif';
 import { readExif } from './metadata';
 import { loadPrefs } from './prefs';
-import { resizable } from './resize';
 import { confirmUpload, createSaveBar, downloadBlob, el, formatBytes, setDial, UserError, type SaveBar } from './tool';
 
 export const RATIOS = ['original', 'free', '1:1', '4:5', '3:4', '2:3', '9:16', '16:9', '4:3', '3:2', '21:9', 'custom'] as const;
@@ -106,8 +105,7 @@ function bind(root: HTMLElement) {
   const q = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
   return {
     form: q<HTMLFormElement>('[data-form]'),
-    side: q<HTMLFieldSetElement>('[data-side]'),
-    resizer: q('[data-side-resizer]'),
+    side: q<HTMLFieldSetElement>('fieldset[data-side]'),
     canvas: q<HTMLCanvasElement>('[data-canvas]'),
     name: q('[data-name]'),
     thumbs: q('[data-thumbs]'),
@@ -1493,19 +1491,6 @@ export function initImageEditor(): void {
     }),
   );
 
-  // Settings sidebar width; the canvas keeps at least 320 px.
-  resizable(ui.resizer, {
-    key: 'images.side',
-    min: () => 280,
-    max: () => Math.max(280, Math.min(640, r.clientWidth - 320)),
-    initial: 340,
-    apply: (px) => r.style.setProperty('--ie-side', `${px}px`),
-    fromPointer: (e, start) => start.size - (e.clientX - start.x),
-    growKey: 'ArrowLeft',
-    shrinkKey: 'ArrowRight',
-    container: r,
-  });
-
   // Stage: one pointer moves the crop or drags a handle, two pinch-zoom. Arrange mode drags whole images.
   const pointers = new Map<number, { x: number; y: number }>();
   let gesture: { grab: Handle | 'move'; x: number; y: number; crop: Rect; zoom: number; dist: number } | undefined;
@@ -1592,7 +1577,7 @@ export function initImageEditor(): void {
   canvas.addEventListener(
     'wheel',
     (e) => {
-      if (!items[cur] || arranging) return;
+      if (!items[cur] || busy || arranging) return;
       e.preventDefault();
       zoomBy(items[cur], Math.exp(-e.deltaY * 0.002));
     },

@@ -86,7 +86,7 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
   const inspector = el('inspector');
   const toggleInspector = el<HTMLButtonElement>('toggle-inspector');
   const viewButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-view-btn]'));
-  const compact = matchMedia('(max-width: 760px)');
+  const compact = matchMedia('(max-width: 860px)');
   const message = (text: string) => { el('notice').textContent = text; };
   const toast = el('toast');
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -426,7 +426,8 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     }
     control.value = String(step.value ?? initial);
     const update = () => {
-      const value = control instanceof HTMLInputElement && control.type === 'number' ? control.valueAsNumber : control.value;
+      const value = control instanceof HTMLInputElement && control.type === 'number' && Number.isFinite(control.valueAsNumber)
+        ? control.valueAsNumber : control.value;
       const changedType = outputType(before, { ...step, value }) !== outputType(before, step);
       step.value = value;
       if (changedType || control instanceof HTMLSelectElement) {

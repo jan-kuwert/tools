@@ -352,7 +352,6 @@ export function initWorkflowApp() {
           const output: Output = { file, name: file.name, source, notes: skips.get(source) ?? [], origin: item?.origin ?? [], item: document.createElement('li'), run: runId };
           row(output);
           list.append(output.item);
-          publishOutput(file, file.name, group);
           outputs.push(output);
           sync();
           schedule();
@@ -384,6 +383,7 @@ export function initWorkflowApp() {
         });
         failed = failed.filter(c => !touches(c.origin));
       }
+      for (const o of outputs) if (o.run === runId) publishOutput(o.file, o.name, group);
       live.clear();
       controller = undefined;
       runTotal = 0;

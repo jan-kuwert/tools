@@ -19,6 +19,10 @@ The home page keeps the main headline with floating Outputs and Settings control
 
 Switching apps or entry modes keeps working documents in memory; dropped files are delivered once. Reloading or leaving the hub discards those documents. PDF Standard and Optimized exports retain document-level features; Lossy and Black & white exports flatten pages.
 
+Images, PDF, Files, Text, GPX, Colors and Workflows use 320 px desktop sidebars with shared section spacing. Drag an edge or use its arrow keys to resize (240–480 px, constrained by available space); Home/End reach the limits and double-click resets. Widths are remembered per sidebar. At 860 px and below, sidebars stack or open as drawers without changing the saved desktop width. Audio keeps its console layout.
+
+Standalone file tools cancel active processing when their inputs change or are cleared. Cancelled work is not added to Outputs.
+
 The privacy page uses a plain “Back to home” link instead of the logo.
 
 Brand assets: [`public/logo.svg`](public/logo.svg) is the vector wordmark; [`public/favicon.svg`](public/favicon.svg) is the matching eyes-only icon with the wordmark’s comic eyes. The inline wordmark inherits the site’s text color in both themes. The headline eyes wander, blink occasionally and follow file drags. The drop zone breathes, opens and leans toward dragged files, with large gloves reaching above the cursor preview. Its controls disappear during file drags and return afterward; the handwritten drop-anywhere instruction stays outside. All movement respects reduced motion.

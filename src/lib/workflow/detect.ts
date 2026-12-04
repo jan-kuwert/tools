@@ -1,5 +1,6 @@
 import { sniff } from '../tool';
 import { isSvg } from '../image';
+import { id3Offset } from '../audio';
 
 const cache = new WeakMap<File, Promise<string>>();
 /** Prefer bytes over the name or MIME hint. Plain-text syntaxes share the same encoding;
@@ -14,7 +15,7 @@ async function inspect(file: File): Promise<string> {
   const known = await sniff(file);
   if (known !== 'unknown' && known !== 'zip') return known;
   const bytes = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
-  const ascii = (pos: number, s: string) => [...s].every((c, i) => bytes[pos + i] === c.charCodeAt(0));
+  const ascii = (pos: number, s: string, source = bytes) => [...s].every((c, i) => source[pos + i] === c.charCodeAt(0));
   if (ascii(0, 'PK\x03\x04') || ascii(0, 'PK\x05\x06') || ascii(0, 'PK\x07\x08')) return 'zip';
   if (ascii(0, "7z\xbc\xaf'\x1c")) return '7z';
   if (ascii(0, 'Rar!\x1a\x07')) return 'rar';
@@ -23,12 +24,19 @@ async function inspect(file: File): Promise<string> {
   if (ascii(0, 'MSCF')) return 'cab';
   if (ascii(257, 'ustar')) return 'tar';
   if (ascii(0, 'RIFF') && ascii(8, 'WAVE')) return 'wav';
-  if (ascii(0, 'fLaC')) return 'flac';
   if (ascii(0, 'OggS')) return ascii(27 + bytes[26], 'OpusHead') ? 'opus' : 'ogg';
   if (ascii(4, 'ftyp') && /^(M4[ABP] |mp4[12]|isom|iso[2-6]|dash|3gp)/.test(String.fromCharCode(...bytes.slice(8, 12)))) return 'm4a';
   if (ascii(0, '\x1aE\xdf\xa3')) return 'webm';
-  if (bytes[0] === 255 && (bytes[1] & 0xf6) === 0xf0) return 'aac';
-  if (ascii(0, 'ID3') || (bytes[0] === 255 && (bytes[1] & 0xe0) === 0xe0)) return 'mp3';
+  let audio = bytes;
+  if (ascii(0, 'ID3')) {
+    const offset = id3Offset(bytes, file.size);
+    if (offset === undefined) return 'any';
+    audio = new Uint8Array(await file.slice(offset, offset + 4).arrayBuffer());
+  }
+  if (ascii(0, 'fLaC', audio)) return 'flac';
+  if (audio[0] === 255 && (audio[1] & 0xf6) === 0xf0) return 'aac';
+  if (audio[0] === 255 && (audio[1] & 0xe0) === 0xe0) return 'mp3';
+  if (audio !== bytes) return 'any';
   if (file.size >= 32774 && String.fromCharCode(...new Uint8Array(await file.slice(32769, 32774).arrayBuffer())) === 'CD001') return 'iso';
   const ext = file.name.split('.').pop()?.toLowerCase();
   // Old tar headers have no signature; check the header checksum instead.

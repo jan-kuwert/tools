@@ -61,6 +61,8 @@ export default async function checkImages() {
   q('[name="format"]').dispatchEvent(new Event('input', { bubbles: true }));
   await add('red');
   q('[data-cut]').click();
+  stage.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true }));
+  assert(q('[data-dims]').textContent === '200 × 200 px', 'Wheel zoom must not alter a selection while Cut is processing');
   await wait(() => status().startsWith('Cut out'));
   assert(q('[data-dims]').textContent === '400 × 200 px', 'Cut must retain the complete source frame');
   assert(q('[name="ratio"]:checked').value === 'free', 'Cut ratio UI must match its unrestricted full frame');

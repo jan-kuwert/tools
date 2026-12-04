@@ -51,7 +51,7 @@ const TYPE_LABEL: Record<Item['sniffed'], string> = {
 async function decodeText(blob: Blob, max: number): Promise<string | null> {
   if (blob.size > max || (await sniff(blob)) !== 'unknown') return null;
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  if (bytes.subarray(0, 8192).includes(0)) return null;
+  if (bytes.includes(0)) return null;
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
@@ -419,21 +419,23 @@ export function initTextApp(): void {
 
   /** Redraws the overlay; small documents synchronously, larger ones after a short pause in typing. */
   function refreshHl(now = false) {
+    const p = pane;
     const it = curText();
     const syntax = it?.type ?? 'plaintext';
     const large = ta.value.length >= HL_MAX;
     const want = !!it && !code.hidden && syntax !== 'plaintext' && !large;
     $p('[data-sb-hl]').textContent = it && syntax !== 'plaintext' && large ? 'Highlighting off (large file)' : '';
-    if (want && !hl) void loadHl().then(() => refreshHl(true));
+    if (want && !hl) void loadHl().then(() => withPane(p, () => refreshHl(true)));
     const on = want && !!hl;
     code.toggleAttribute('data-hl-on', on);
     clearTimeout(synTimer);
     if (!on) return void (hlCode.textContent = '');
     // highlight() returns escaped HTML generated from the text, never raw user markup.
-    const draw = () => {
+    const draw = () => withPane(p, () => {
+      if (curText() !== it || code.hidden) return;
       hlCode.innerHTML = hl!.highlight(ta.value, syntax) + '\n';
       syncHl();
-    };
+    });
     if (now || ta.value.length < 20_000) return draw();
     hlCode.textContent = ta.value + '\n';
     syncHl();
@@ -1555,31 +1557,7 @@ export function initTextApp(): void {
     void compare({ name: a.name, id: a.id }, { name: b.name, id: b.id });
   });
 
-  // ---- Resizable sidebars and Output panel ----
-  resizable($('[data-resize-side]'), {
-    key: 'files.explorer',
-    min: () => 180,
-    max: () => Math.max(180, Math.round(root.clientWidth / 3)),
-    initial: 260,
-    apply: (v) => root.style.setProperty('--fx-sw', `${v}px`),
-    // The handle sits on the Explorer's right edge and the Explorer starts at the app's left edge.
-    fromPointer: (e) => e.clientX - root.getBoundingClientRect().left,
-    growKey: 'ArrowRight',
-    shrinkKey: 'ArrowLeft',
-    container: root,
-  });
-  resizable($('[data-resize-tools]'), {
-    key: 'text-tools',
-    min: () => 220,
-    max: () => Math.max(220, Math.round(root.clientWidth / 3)),
-    initial: 280,
-    apply: (v) => root.style.setProperty('--fx-tw', `${v}px`),
-    // The handle sits on the Tools sidebar's left edge and the sidebar ends at the app's right edge.
-    fromPointer: (e) => root.getBoundingClientRect().right - e.clientX,
-    growKey: 'ArrowLeft',
-    shrinkKey: 'ArrowRight',
-    container: root,
-  });
+  // ---- Resizable Output panel ----
   resizable($('[data-resize-out]'), {
     key: 'files.output',
     min: () => 60,

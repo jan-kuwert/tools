@@ -52,7 +52,11 @@ export async function executeWorkflow(files: File[], workflow: Recipe, signal: A
           id: same ? original.id : nextId++, origin: same ? original.origin : origin,
         });
       }
-      if (!same) events.left?.(items.map(i => i.id));
+      if (!same) {
+        events.left?.(items.map(i => i.id));
+        // Keep unstarted branches tracked so cancellation can return their inputs.
+        events.at?.(tracked(outputs), stepIndex + 1, 'waiting');
+      }
       return outputs;
     } catch (e) {
       signal.throwIfAborted();

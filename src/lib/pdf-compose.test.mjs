@@ -1,10 +1,14 @@
 // Run: node --test src/lib/pdf-compose.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 import ts from 'typescript';
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFRef, PDFString, StandardFonts, decodePDFRawStream, degrees } from '@cantoo/pdf-lib';
 import { finishPdf, preparePdf } from './pdf-compose.ts';
+import { unzipSync } from 'fflate';
+import { archiveFiles, createZip } from './archive.ts';
+import { replaceExt, sniff, throwIfAborted, tick, UserError } from './tool.ts';
 
 const N = PDFName.of;
 const D = (owner, key) => owner.lookup(N(key), PDFDict);
@@ -270,4 +274,154 @@ test('live hub modes update quality/chrome and reveal Split without resetting lo
   applyMode(null);
   assert.equal(section.highlighted, false);
   assert.equal(quality.value, 'optimized');
+});
+
+const pdfSource = ts.createSourceFile('pdf.ts', readFileSync(new URL('./pdf.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true);
+const pdfCode = pdfSource.statements.filter((node) => !ts.isImportDeclaration(node)).map((node) => node.getText(pdfSource)).join('\n');
+const pdf = {};
+new Function('exports', 'require', 'sniff', 'UserError', ts.transpileModule(pdfCode, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.CommonJS } }).outputText)(pdf, createRequire(import.meta.url), sniff, UserError);
+
+function pageFunctionSource(page, name = 'run') {
+  const script = /<script>([\s\S]*?)<\/script>/.exec(readFileSync(new URL(`../pages/${page}.astro`, import.meta.url), 'utf8'))[1];
+  const source = ts.createSourceFile(`${page}.ts`, script, ts.ScriptTarget.Latest, true);
+  let found;
+  const visit = (node) => {
+    if ((ts.isMethodDeclaration(node) || ts.isFunctionDeclaration(node)) && node.name?.getText(source) === name) found = node;
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  const text = found.getText(source).replace(/^async run\(/, 'async function run(');
+  return ts.transpileModule(text, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext } }).outputText.replace(/\bimport\(/g, 'loadModule(');
+}
+
+function pageRun(page, extra = {}) {
+  const env = {
+    ...pdf, archiveFiles, createZip, replaceExt, throwIfAborted, tick, UserError,
+    MAX: 100 * 1024 * 1024, MAX_TOTAL: 200 * 1024 * 1024,
+    FormData: class { constructor(values) { this.values = values; } get(key) { return this.values[key] ?? null; } },
+    loadModule: (name) => name.endsWith('/pdf-compose') ? Promise.resolve({ preparePdf, finishPdf }) : import(name),
+    ...extra,
+  };
+  return new Function(...Object.keys(env), `${pageFunctionSource(page)}; return run;`)(...Object.values(env));
+}
+
+const pageContext = (form = {}) => ({ form, signal: new AbortController().signal, progress() {} });
+const pdfFile = (bytes, name = 'source.pdf') => new File([bytes], name, { type: 'application/pdf' });
+
+test('shared PDF loader preserves unsigned XFA streams and form values through saved rotation', async () => {
+  const xml = '<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><xfa:data><answer>Keep me</answer></xfa:data></xfa:datasets>';
+  for (const packets of [false, true]) {
+    const source = await PDFDocument.create();
+    const page = source.addPage();
+    page.setRotation(degrees(90));
+    const field = source.getForm().createTextField('answer');
+    field.setText('Keep me');
+    field.addToPage(page);
+    const stream = source.context.register(source.context.flateStream(xml));
+    D(source.catalog, 'AcroForm').set(N('XFA'), packets ? source.context.obj([PDFString.of('datasets'), stream]) : stream);
+    const { doc, hasSignature } = await pdf.loadPdf(pdfFile(await source.save({ updateFieldAppearances: false })));
+    assert.equal(hasSignature, false);
+    doc.getPage(0).setRotation(degrees((doc.getPage(0).getRotation().angle + 90) % 360));
+    const saved = await PDFDocument.load(await doc.save({ updateFieldAppearances: false }), { preserveXFA: true });
+    assert.equal(saved.getPage(0).getRotation().angle, 180);
+    assert.equal(saved.getForm().getTextField('answer').getText(), 'Keep me');
+    const xfa = D(saved.catalog, 'AcroForm').lookup(N('XFA'));
+    const data = packets ? xfa.lookup(1, PDFRawStream) : xfa;
+    if (packets) assert.equal(xfa.lookup(0, PDFString).decodeText(), 'datasets');
+    assert.equal(new TextDecoder().decode(decodePDFRawStream(data).decode()), xml);
+  }
+});
+
+test('shared PDF loader detects signature flags and unflagged signature fields alongside XFA', async () => {
+  for (const flags of [false, true]) {
+    const source = await PDFDocument.create();
+    source.addPage();
+    const form = source.getForm();
+    if (flags) form.acroForm.dict.set(N('SigFlags'), source.context.obj(3));
+    else {
+      const signature = source.context.register(source.context.obj({ FT: 'Sig', T: PDFString.of('approval') }));
+      A(form.acroForm.dict, 'Fields').push(signature);
+    }
+    form.acroForm.dict.set(N('XFA'), source.context.register(source.context.flateStream('<template/>')));
+    const { doc, hasSignature } = await pdf.loadPdf(pdfFile(await source.save({ updateFieldAppearances: false })));
+    assert.equal(hasSignature, true);
+    assert.equal(doc.getForm().hasXFA(), true);
+  }
+});
+
+test('shared PDF loader still rejects non-PDF, damaged and encrypted input', async () => {
+  await assert.rejects(pdf.loadPdf(pdfFile('not a PDF')), /is not a PDF/);
+  await assert.rejects(pdf.loadPdf(pdfFile('%PDF damaged')), /could not be read.*damaged/);
+  const encrypted = await PDFDocument.create();
+  encrypted.addPage();
+  encrypted.encrypt({ userPassword: 'secret', ownerPassword: 'owner', algorithm: 'AES-128' });
+  await assert.rejects(pdf.loadPdf(pdfFile(await encrypted.save())), /password-protected or encrypted/);
+});
+
+test('standalone merge preserves catalogs and registered fields from both PDFs', async () => {
+  const a = await fixture('one');
+  const b = await fixture('two');
+  const [result] = await pageRun('pdf/merge')([pdfFile(a.bytes), pdfFile(b.bytes, 'two.pdf')], pageContext());
+  const doc = await PDFDocument.load(await result.blob.arrayBuffer());
+  assert.equal(doc.getPageCount(), 4);
+  assert.equal(doc.getForm().getTextField('answer').getText(), 'one');
+  assert.equal(doc.getForm().getTextField('answer (2)').getText(), 'two');
+  assert.equal(outlines(doc).length, 4);
+  assert.equal(A(D(D(doc.catalog, 'Names'), 'EmbeddedFiles'), 'Names').size(), 4);
+  assertPageReferences(doc);
+});
+
+test('standalone split preserves catalogs and every repeated range in its ZIP', async () => {
+  const source = await fixture('split');
+  const results = await pageRun('pdf/split')([pdfFile(source.bytes)], pageContext({ mode: 'ranges', ranges: '1, 1' }));
+  const entries = unzipSync(new Uint8Array(await results[0].blob.arrayBuffer()));
+  assert.deepEqual(Object.keys(entries), ['source-p1.pdf', 'source-p1 (2).pdf']);
+  for (const bytes of Object.values(entries)) {
+    const doc = await PDFDocument.load(bytes);
+    assert.equal(doc.getPageCount(), 1);
+    assert.equal(doc.getTitle(), 'split');
+    assert.equal(doc.getForm().getTextField('answer').getText(), 'split');
+    assert.ok(D(D(doc.catalog, 'Names'), 'EmbeddedFiles'));
+    assertPageReferences(doc);
+  }
+  const [repeated] = await pageRun('pdf/split')([pdfFile(source.bytes)], pageContext({ mode: 'extract', ranges: '1, 1' }));
+  const doc = await PDFDocument.load(await repeated.blob.arrayBuffer());
+  assert.equal(doc.getPageCount(), 2);
+  assert.notEqual(doc.getPage(0).ref, doc.getPage(1).ref);
+  assert.equal(doc.getForm().getFields().length, 2);
+});
+
+test('standalone split rejects an empty PDF before producing results', async () => {
+  const empty = await PDFDocument.create();
+  const bytes = await empty.save({ addDefaultPage: false });
+  await assert.rejects(pageRun('pdf/split')([pdfFile(bytes)], pageContext({ mode: 'each' })), /no pages/);
+});
+
+test('standalone organizer retains catalog data while rotating and deleting pages', async () => {
+  const source = await fixture('organized');
+  const order = [{ index: 1, rotation: 90, deleted: false }, { index: 0, rotation: 0, deleted: true }];
+  const run = pageRun('pdf/organize', { loading: PDFDocument.load(source.bytes), order });
+  const [result] = await run([pdfFile(source.bytes)], pageContext());
+  const doc = await PDFDocument.load(await result.blob.arrayBuffer());
+  assert.equal(doc.getPageCount(), 1);
+  assert.equal(doc.getPage(0).getRotation().angle, 90);
+  assert.equal(doc.getTitle(), 'organized');
+  assert.deepEqual(doc.getForm().getFields().map((field) => field.getName()), ['last']);
+  assert.ok(D(D(doc.catalog, 'Names'), 'EmbeddedFiles'));
+  assertPageReferences(doc);
+});
+
+test('organizer starts queued previews when a previous document releases the last render slot', async () => {
+  const pending = Promise.withResolvers();
+  const rendered = [];
+  const renderThumb = (doc, page) => {
+    rendered.push(page);
+    return doc === 'old' ? pending.promise : Promise.resolve();
+  };
+  const queue = new Function('renderThumb', `let active = 0, queue = [], preview; const RENDER_CONCURRENCY = 1; ${pageFunctionSource('pdf/organize', 'pump')}; return (doc, pages) => { preview = doc; queue = pages; pump(); };`)(renderThumb);
+  queue('old', ['old page']);
+  queue('new', ['new page']);
+  pending.resolve();
+  await new Promise(setImmediate);
+  assert.deepEqual(rendered, ['old page', 'new page']);
 });

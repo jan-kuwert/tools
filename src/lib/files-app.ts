@@ -147,7 +147,7 @@ export function initFilesApp(): void {
   const busyEl = $('[data-busy]');
   const dial = $('[data-dial]');
   const msg = $('[data-msg]');
-  const narrow = matchMedia('(max-width: 760px)');
+  const narrow = matchMedia('(max-width: 860px)');
   folderInput.webkitdirectory = true;
 
   let entries: Entry[] = [];

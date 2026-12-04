@@ -1,32 +1,18 @@
 ---
 // Files app: a file list for many files and folders with sorting, manual order, bulk rename, archives and extraction.
 // Behaviour: src/lib/files-app.ts.
-import Base from '../../layouts/Base.astro';
+import AppShell from '../../components/AppShell.astro';
 import Icon from '../../components/Icon.astro';
 import AppBar from '../../components/AppBar.astro';
-import ModeBadge from '../../components/ModeBadge.astro';
 import ProgressDial from '../../components/ProgressDial.astro';
-import { categories, href } from '../../tools';
-
-const cat = categories.find((c) => c.id === 'files')!;
+import Sidebar from '../../components/Sidebar.astro';
+import SidebarSection from '../../components/SidebarSection.astro';
 // Cloned into client-built rows.
 const rowIcons = ['doc', 'braces', 'code', 'files', 'images', 'pdf', 'audio', 'download', 'xmark', 'reverse'] as const;
 const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`);
 ---
-<Base title={`${cat.label} · Tools`} description={cat.blurb}>
-  <div class="tool-shell" data-wide>
-    <div class="crumbs"><a href={href()}>All tools</a> / <a href={href() + '#files'}>{cat.label}</a></div>
-    <div class="tool-head">
-      <h1>{cat.label}</h1>
-      <ModeBadge mode="local" />
-    </div>
-    <p class="tool-summary">{cat.blurb}</p>
-    <div class="privacy-note privacy-local" role="note">
-      <Icon name="lock" />
-      <p><strong>Runs in your browser; nothing is uploaded.</strong> Renaming, compression and extraction all happen on this device. <a href={href('privacy')}>How we check</a></p>
-    </div>
-
-    <section class="fl" data-fl aria-label="Files">
+<AppShell category="files">
+    <section class="fl" data-fl data-sidebar-layout aria-label="Files">
       <header class="fl-top" data-top>
         <AppBar part="switch" current="files" />
         <div class="fl-acts">
@@ -125,25 +111,25 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
           </footer>
         </div>
 
-        <aside class="fl-inspector" id="fl-inspector" data-inspector aria-label="Rename and archive" hidden>
-          <div class="fl-tabs" role="tablist" aria-label="Panel">
+        <Sidebar class="fl-inspector" id="fl-inspector" data-inspector aria-label="Rename and archive" hidden>
+          <div slot="header" class="fl-tabs" role="tablist" aria-label="Panel">
             <button class="fl-tab" type="button" role="tab" id="fl-tab-rename" data-panel-btn="rename" aria-selected="false" aria-controls="fl-panel-rename"><Icon name="edit" />Rename</button>
             <button class="fl-tab" type="button" role="tab" id="fl-tab-archive" data-panel-btn="archive" aria-selected="false" aria-controls="fl-panel-archive"><Icon name="files" />Archive</button>
             <button class="fl-ib" type="button" data-close-panel aria-label="Hide panel" title="Hide panel"><Icon name="xmark" /></button>
           </div>
-          <form class="fl-panel" id="fl-panel-rename" role="tabpanel" data-panel="rename" data-rename aria-labelledby="fl-tab-rename" autocomplete="off" hidden>
+          <SidebarSection as="form" class="fl-panel" id="fl-panel-rename" role="tabpanel" data-panel="rename" data-rename aria-labelledby="fl-tab-rename" autocomplete="off" hidden>
             <p class="fl-scope" data-scope></p>
-            <label class="fl-field"><span class="fl-label">Template</span><input type="text" name="template" value="{name}" spellcheck="false" aria-describedby="fl-vars-help" /></label>
+            <label class="field"><span>Template</span><input type="text" name="template" value="{name}" spellcheck="false" aria-describedby="fl-vars-help" /></label>
             <div class="fl-vars" role="group" aria-label="Insert a variable into the template">
               {vars.map((v) => <button class="fl-chip" type="button" data-var={v}>{v}</button>)}
             </div>
             <p class="fl-help" id="fl-vars-help">{'{name}'} old name · {'{ext}'} extension · {'{id}'} position number · {'{date}'} modified (YYYY-MM-DD) · {'{today}'} · {'{size}'}</p>
             <div class="fl-pair">
-              <label class="fl-field"><span class="fl-label">{'{id}'} starts at</span><input type="number" name="start" min="0" step="1" value="1" inputmode="numeric" /></label>
-              <label class="fl-field"><span class="fl-label">Digits</span><input type="number" name="pad" min="1" max="9" step="1" value="1" inputmode="numeric" title="Zero-padding width: 3 gives 001" /></label>
+              <label class="field"><span>{'{id}'} starts at</span><input type="number" name="start" min="0" step="1" value="1" inputmode="numeric" /></label>
+              <label class="field"><span>Digits</span><input type="number" name="pad" min="1" max="9" step="1" value="1" inputmode="numeric" title="Zero-padding width: 3 gives 001" /></label>
             </div>
             <div class="fl-pair">
-              <label class="fl-field"><span class="fl-label">Case</span>
+              <label class="field"><span>Case</span>
                 <select name="case">
                   <option value="keep">Keep</option>
                   <option value="lower">lowercase</option>
@@ -151,7 +137,7 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
                   <option value="title">Title Case</option>
                 </select>
               </label>
-              <label class="fl-field"><span class="fl-label">Spaces</span>
+              <label class="field"><span>Spaces</span>
                 <select name="spaces">
                   <option value="keep">Keep</option>
                   <option value="dash">Replace with -</option>
@@ -160,12 +146,12 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
                 </select>
               </label>
             </div>
-            <fieldset class="fl-set">
-              <legend class="fl-label">Find and replace</legend>
-              <label class="fl-field"><span class="visually-hidden">Find</span><input type="text" name="find" placeholder="Find" spellcheck="false" /></label>
-              <label class="fl-field"><span class="visually-hidden">Replace with</span><input type="text" name="replace" placeholder="Replace with" spellcheck="false" /></label>
+            <SidebarSection as="fieldset">
+              <legend>Find and replace</legend>
+              <label class="field"><span class="visually-hidden">Find</span><input type="text" name="find" placeholder="Find" spellcheck="false" /></label>
+              <label class="field"><span class="visually-hidden">Replace with</span><input type="text" name="replace" placeholder="Replace with" spellcheck="false" /></label>
               <label class="fl-check"><input type="checkbox" name="regex" /> Regular expression</label>
-            </fieldset>
+            </SidebarSection>
             <label class="fl-check"><input type="checkbox" name="strip" /> Strip special characters</label>
             <label class="fl-check"><input type="checkbox" name="keepExt" checked /> Keep extension</label>
             <label class="fl-check fl-indent"><input type="checkbox" name="lowerExt" /> Lowercase extension</label>
@@ -175,16 +161,16 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
               <button class="fl-btn fl-ghost" type="button" data-undo disabled><Icon name="undo" /><span>Undo last rename</span></button>
               <button class="fl-btn fl-primary" type="submit" data-apply disabled>Apply</button>
             </div>
-          </form>
+          </SidebarSection>
 
-          <form class="fl-panel" id="fl-panel-archive" role="tabpanel" data-panel="archive" data-archive aria-labelledby="fl-tab-archive" autocomplete="off" hidden>
+          <SidebarSection as="form" class="fl-panel" id="fl-panel-archive" role="tabpanel" data-panel="archive" data-archive aria-labelledby="fl-tab-archive" autocomplete="off" hidden>
             <p class="fl-scope" data-scope></p>
             <div class="segmented fl-seg" role="radiogroup" aria-label="Archive format">
               <label><input type="radio" name="fmt" value="zip" checked /><span>ZIP</span></label>
               <label><input type="radio" name="fmt" value="7z" /><span>7z</span></label>
               <label title="Compresses a single file"><input type="radio" name="fmt" value="gz" /><span>gzip</span></label>
             </div>
-            <label class="fl-field" data-fmt-name><span class="fl-label">Name</span><span class="fl-name-in"><input type="text" name="zipName" value="archive" spellcheck="false" /><span class="fl-help" data-ext>.zip</span></span></label>
+            <label class="field" data-fmt-name><span>Name</span><span class="fl-name-in"><input type="text" name="zipName" value="archive" spellcheck="false" /><span class="fl-help" data-ext>.zip</span></span></label>
             <div class="segmented fl-seg" role="radiogroup" aria-label="Compression" data-levels="zip">
               <label><input type="radio" name="level" value="0" /><span>Store</span></label>
               <label><input type="radio" name="level" value="6" checked /><span>Balanced</span></label>
@@ -196,7 +182,7 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
               <label><input type="radio" name="level7" value="5" checked /><span>Normal</span></label>
               <label><input type="radio" name="level7" value="9" /><span>Ultra</span></label>
             </div>
-            <label class="fl-field" data-fmt-pass><span class="fl-label">Password</span><input type="password" name="zipPass" autocomplete="new-password" placeholder="Optional" aria-describedby="fl-pass-note" /></label>
+            <label class="field" data-fmt-pass><span>Password</span><input type="password" name="zipPass" autocomplete="new-password" placeholder="Optional" aria-describedby="fl-pass-note" /></label>
             <p class="fl-help" id="fl-pass-note" data-fmt-pass>With a password, contents are encrypted with AES-256 (in 7z also the file names). It is not stored anywhere.</p>
             <p class="fl-help">Uses the names, folders and order shown in the list.</p>
             <div class="fl-panel-acts">
@@ -207,8 +193,8 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
             <div class="fl-panel-acts">
               <button class="fl-btn" type="button" data-extract disabled>Extract archives</button>
             </div>
-          </form>
-        </aside>
+          </SidebarSection>
+        </Sidebar>
       </div>
 
       <div class="fl-busy" data-busy hidden>
@@ -245,8 +231,7 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
         {rowIcons.map((n) => <span data-i={n}><Icon name={n} /></span>)}
       </template>
     </section>
-  </div>
-</Base>
+</AppShell>
 
 <style is:global>
   .fl {
@@ -269,18 +254,10 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
   .fl.fl-over::after { content: 'Drop to add'; position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; pointer-events: none; border: 3px solid var(--accent); border-radius: inherit; background: color-mix(in srgb, var(--accent) 9%, transparent); color: var(--accent); font-size: 1.1rem; font-weight: 700; }
 
   /* Buttons */
-  .fl-btn, .fl-ib {
-    display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; flex: none;
-    border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--fg);
-    font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
-  }
-  .fl-btn { height: 30px; padding: 0 0.65rem; }
   .fl-ib { width: 28px; height: 28px; padding: 0; color: var(--muted); }
-  .fl-btn:hover:not(:disabled), .fl-ib:hover:not(:disabled) { background: var(--app-hover); color: var(--fg); }
-  .fl-btn:disabled, .fl-ib:disabled { opacity: 0.4; cursor: default; }
   .fl-btn[aria-expanded='true'] { background: var(--app-selected); color: var(--accent); }
   /* The sidebar never collapses on wide screens; its toggle and close button exist for the narrow-screen drawer. */
-  @media (min-width: 761px) { [data-toggle-inspector], .fl-tabs [data-close-panel] { display: none; } }
+  @media (min-width: 861px) { [data-toggle-inspector], .fl-tabs [data-close-panel] { display: none; } }
   .fl-primary { background: var(--accent); color: var(--accent-fg); }
   .fl-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); color: var(--accent-fg); }
   .fl-ghost { color: var(--muted); }
@@ -288,7 +265,6 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
   .fl-grow { flex: 1; }
 
   /* Top bar */
-  .fl-top { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem 0.4rem 0.75rem; background: var(--app-bar); border-bottom: 1px solid var(--app-line); flex-wrap: wrap; }
   .fl-acts { display: flex; align-items: center; gap: 0.15rem; flex: 1; min-width: 0; flex-wrap: wrap; margin-left: 0.5rem; }
   .fl-sort { display: inline-flex; align-items: center; gap: 0.4rem; margin-left: 0.4rem; }
   .fl select, .fl input[type='text'], .fl input[type='number'], .fl input[type='password'] { height: 30px; padding: 0 0.45rem; border-radius: 7px; font-size: 0.84rem; min-width: 0; }
@@ -372,9 +348,8 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
   .fl-msg[data-kind='ok'] { color: var(--local); }
 
   /* Inspector: rename or archive panel on the right. */
-  .fl-inspector { width: 310px; min-height: 0; overflow-y: auto; background: var(--app-side); border-left: 1px solid var(--app-line); }
   /* Panel tabs at the top of the sidebar, below the app's top bar. */
-  .fl-tabs { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 0.2rem; padding: 0.45rem 0.5rem; background: var(--app-side); border-bottom: 1px solid var(--app-line); }
+  .fl-tabs { display: flex; align-items: center; gap: 0.2rem; }
   .fl-tab {
     display: inline-flex; align-items: center; gap: 0.4rem; height: 30px; padding: 0 0.7rem; border: 0; border-radius: 8px;
     background: none; color: var(--muted); font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer;
@@ -383,19 +358,12 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
   .fl-tab[aria-selected='true'] { background: var(--app-selected); color: var(--fg); }
   .fl-tab[aria-selected='true'] .icon { color: var(--accent); }
   .fl-tabs .fl-ib { margin-left: auto; }
-  .fl-panel { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.75rem 0.75rem 1rem; }
   .fl-scope { margin: 0; color: var(--muted); font-size: 0.8rem; }
-  .fl-field { display: grid; gap: 0.25rem; min-width: 0; }
-  .fl-field input, .fl-field select { width: 100%; }
   .fl-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
   .fl-vars { display: flex; flex-wrap: wrap; gap: 0.3rem; }
   .fl-chip { padding: 0.15rem 0.45rem; border: 1px solid var(--app-line); border-radius: 6px; background: var(--surface); color: var(--fg); font: 0.78rem var(--mono); cursor: pointer; }
   .fl-chip:hover { border-color: var(--accent); color: var(--accent); }
   .fl-help { margin: 0; color: var(--muted); font-size: 0.76rem; }
-  .fl-set { display: grid; gap: 0.4rem; margin: 0; padding: 0.5rem 0.6rem 0.6rem; border: 1px solid var(--app-line); border-radius: 9px; }
-  .fl-set legend { padding: 0 0.25rem; }
-  .fl-check { display: inline-flex; align-items: center; gap: 0.4rem; }
-  .fl-check input { accent-color: var(--accent); margin: 0; }
   .fl-indent { padding-left: 1.4rem; }
   .fl-check:has(input:disabled) { opacity: 0.5; }
   .fl-error { margin: 0; color: var(--error); font-size: 0.8rem; }
@@ -404,9 +372,6 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
   .fl-panel-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; }
   .fl-panel-acts .fl-btn:not(.fl-primary, .fl-ghost) { border-color: var(--border); background: var(--surface); }
   .fl-sub { margin: 0.6rem 0 0; padding-top: 0.75rem; border-top: 1px solid var(--app-line); }
-  .fl .fl-seg { display: flex; }
-  .fl .fl-seg label { flex: 1; text-align: center; }
-  .fl .fl-seg span { padding: 0.2rem 0.3rem; border-radius: 7px; font-size: 0.82rem; }
   .fl-name-in { display: flex; align-items: center; gap: 0.35rem; }
 
   /* Progress over the whole app; everything behind it is inert. */
@@ -423,7 +388,7 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
   @media (max-width: 1000px) {
     .fl-c-type { display: none; }
   }
-  @media (max-width: 760px) {
+  @media (max-width: 860px) {
     .fl { height: clamp(520px, calc(100dvh - 2rem), 900px); }
     .fl-acts .fl-btn > span:not(.icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .fl-acts .fl-btn { width: 32px; padding: 0; }
@@ -434,7 +399,7 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
     .fl-c-acts .fl-ib { opacity: 1; }
     /* Inspector becomes a drawer over the list, from the right. */
     .fl-body { grid-template-columns: minmax(0, 1fr); }
-    .fl-inspector { position: absolute; inset: 0 0 0 auto; z-index: 20; width: min(92%, 340px); box-shadow: -8px 0 24px rgb(0 0 0 / 0.18); }
+    .fl-inspector { position: absolute; inset: 0 0 0 auto; z-index: 20; width: min(92%, var(--sidebar-width)); box-shadow: -8px 0 24px rgb(0 0 0 / 0.18); }
   }
 
   /* Embedded in the home hub: the app is the whole frame, edge to edge. */

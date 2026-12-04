@@ -3,7 +3,7 @@ import logging
 import os
 import time
 import warnings
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from io import BytesIO
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -34,8 +34,10 @@ lock = asyncio.Lock()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     worker.start()  # load the model while the instance starts
-    yield
-    worker.stop()
+    try:
+        yield
+    finally:
+        worker.stop()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -65,9 +67,9 @@ async def read_body(request: Request, limit: int, too_large: str) -> bytearray:
         raise HTTPException(413, too_large)
     body = bytearray()
     async for chunk in request.stream():
-        body += chunk
-        if len(body) > limit:
+        if len(body) + len(chunk) > limit:
             raise HTTPException(413, too_large)
+        body += chunk
     return body
 
 
@@ -96,14 +98,15 @@ async def unless_disconnected(request: Request, coro):
     """Awaits coro; cancels it and raises ClientDisconnect if the client goes away first."""
     job = asyncio.create_task(coro)
     gone = asyncio.create_task(wait_disconnect(request))
-    await asyncio.wait({job, gone}, return_when=asyncio.FIRST_COMPLETED)
-    if not job.done():
+    try:
+        await asyncio.wait({job, gone}, return_when=asyncio.FIRST_COMPLETED)
+        if not job.done():
+            raise ClientDisconnect
+        return job.result()
+    finally:
         job.cancel()
-        with suppress(asyncio.CancelledError):
-            await job
-        raise ClientDisconnect
-    gone.cancel()
-    return job.result()
+        gone.cancel()
+        await asyncio.gather(job, gone, return_exceptions=True)
 
 
 async def process(request: Request) -> Response:

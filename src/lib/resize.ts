@@ -21,13 +21,19 @@ export interface ResizeOptions {
 /** Wire a resize handle; returns a setter. Pointer drag, ±16 px keys, Home/End limits, double-click resets. */
 export function resizable(handle: HTMLElement, o: ResizeOptions): (px: number) => void {
   let size = o.initial;
-  const set = (v: number) => {
-    size = Math.round(Math.min(o.max(), Math.max(o.min(), v)));
+  let requested = size;
+  const fit = () => {
+    const min = o.min(), max = o.max();
+    size = Math.round(Math.min(max, Math.max(min, requested)));
     o.apply(size);
     handle.ariaValueNow = String(size);
-    handle.ariaValueMin = String(o.min());
-    handle.ariaValueMax = String(o.max());
+    handle.ariaValueMin = String(min);
+    handle.ariaValueMax = String(max);
     handle.ariaValueText = `${size} pixels`;
+  };
+  const set = (value: number) => {
+    requested = value;
+    fit();
   };
   const commit = (v: number | undefined) => {
     if (!o.key) return;
@@ -45,6 +51,9 @@ export function resizable(handle: HTMLElement, o: ResizeOptions): (px: number) =
     const start = { x: e.clientX, y: e.clientY, size };
     const move = (ev: PointerEvent) => set(o.fromPointer(ev, start));
     const up = () => {
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      handle.removeEventListener('lostpointercapture', up);
       handle.removeEventListener('pointermove', move);
       document.documentElement.classList.remove('pane-resizing');
       commit(size);
@@ -52,6 +61,7 @@ export function resizable(handle: HTMLElement, o: ResizeOptions): (px: number) =
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up, { once: true });
     handle.addEventListener('pointercancel', up, { once: true });
+    handle.addEventListener('lostpointercapture', up, { once: true });
   });
   handle.addEventListener('keydown', (e) => {
     const next = { [o.growKey]: size + 16, [o.shrinkKey]: size - 16, Home: o.min(), End: o.max() }[e.key];
@@ -64,7 +74,7 @@ export function resizable(handle: HTMLElement, o: ResizeOptions): (px: number) =
     set(o.initial);
     commit(undefined);
   });
-  new ResizeObserver(() => set(size)).observe(o.container);
+  new ResizeObserver(fit).observe(o.container);
 
   set((o.key && loadPrefs().paneSizes?.[o.key]) || o.initial);
   return set;

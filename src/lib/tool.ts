@@ -125,12 +125,11 @@ export function createTool(opts: ToolOptions): { files: () => File[]; setFiles(f
       }),
     );
     list.hidden = files.length === 0;
-    runBtn.disabled = files.length === 0;
+    runBtn.disabled = !!controller || files.length === 0;
     clearBtn.hidden = files.length === 0;
     drop.classList.toggle('compact', files.length > 0);
     opts.onFilesChange?.(files);
   };
-
   const move = (from: number, to: number) => {
     const next = [...files];
     next.splice(to, 0, next.splice(from, 1)[0]);
@@ -138,6 +137,7 @@ export function createTool(opts: ToolOptions): { files: () => File[]; setFiles(f
   };
 
   const setFiles = (next: File[]) => {
+    controller?.abort();
     files = next;
     clearResults();
     setStatus('idle');
@@ -213,19 +213,24 @@ export function createTool(opts: ToolOptions): { files: () => File[]; setFiles(f
   };
 
   runBtn.onclick = async () => {
-    if (!files.length) return;
-    if (opts.cloud && !(await confirmUpload())) return;
-    controller = new AbortController();
-    clearResults();
+    if (controller || !files.length || !form.reportValidity()) return;
+    const pending = new AbortController();
+    controller = pending;
     runBtn.disabled = true;
-    cancelBtn.hidden = false;
-    setStatus('working', 'Working…');
     try {
+      if (opts.cloud && !(await confirmUpload())) return;
+      throwIfAborted(pending.signal);
+      clearResults();
+      cancelBtn.hidden = false;
+      setStatus('working', 'Working…');
       const out = await opts.run(files, {
-        signal: controller.signal,
-        progress: (text, fraction) => setStatus('working', text, fraction),
+        signal: pending.signal,
+        progress: (text, fraction) => {
+          if (!pending.signal.aborted) setStatus('working', text, fraction);
+        },
         form,
       });
+      throwIfAborted(pending.signal);
       setStatus('done', 'Done.');
       renderResults(out);
     } catch (err) {

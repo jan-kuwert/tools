@@ -656,7 +656,6 @@ const ghost = Array.from({ length: 180 }, (_, i) => {
 
   const khz = (rate: number) => `${+(rate / 1000).toFixed(3)} kHz`;
   const chans = (n?: number) => (n === 1 ? 'mono' : n === 2 ? 'stereo' : n ? `${n} ch` : '');
-  const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
   const outLabel = (p: Plan) =>
     p.format === 'wav' ? `WAV · ${khz(p.sampleRate)} · 16-bit` : `${p.format.toUpperCase()} · ${khz(p.sampleRate)} · ${p.format === 'ogg' ? '≈' : ''}${p.kbps} kbps`;
   const outName = (name: string, ext: string, edited: boolean) => name.replace(/\.[^./]*$/, '') + (edited ? '-edit.' : '.') + ext;
@@ -861,7 +860,7 @@ const ghost = Array.from({ length: 180 }, (_, i) => {
       const info = await probe(file);
       if (id !== loadId) return;
       const kbps = sourceKbps(info);
-      sourceOut.textContent = [file.name, info.format, khz(info.sampleRate), chans(info.channels), kbps && `≈${Math.round(kbps)} kbps`, info.duration && time(info.duration)].filter(Boolean).join(' · ');
+      sourceOut.textContent = [file.name, info.format, khz(info.sampleRate), chans(info.channels), kbps && `≈${Math.round(kbps)} kbps`, info.duration && formatTime(info.duration).slice(0, -4)].filter(Boolean).join(' · ');
       if (info.duration && info.duration > MAX_SECONDS) throw new UserError(TOO_LONG);
       const channels = await decodeAudio(file, info.sampleRate);
       if (id !== loadId) return;
@@ -977,6 +976,7 @@ const ghost = Array.from({ length: 180 }, (_, i) => {
     setStatus('working', 'Working…');
     try {
       const results = await convertAll(controller.signal, (text, fraction) => setStatus('working', text, fraction));
+      throwIfAborted(controller.signal);
       setStatus('done', 'Done. See the output tray.');
       showResults(results);
     } catch (err) {
@@ -1067,6 +1067,7 @@ const ghost = Array.from({ length: 180 }, (_, i) => {
         onUploadProgress: (f) => (f < 1 ? setCloudStatus('working', `Uploading… ${Math.round(f * 100)}%`, f) : setCloudStatus('working', 'Processing on server…')),
         messages: CLOUD_ERRORS,
       });
+      throwIfAborted(controller.signal);
       setCloudStatus('done', 'Done. See the output tray.');
       const kept = format === 'opus' ? 'Tags kept; Opus files carry no cover art here.' : 'Tags and cover art kept.';
       showResults([{ name: outName(file.name, format, !!edit), blob, inputSize: file.size, note: `${CLOUD_LABELS[format]} · converted on our EU server. ${kept}` }]);

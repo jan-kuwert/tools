@@ -11,7 +11,6 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import qpdfWasmUrl from '@neslinesli93/qpdf-wasm/dist/qpdf.wasm?url';
 import { downloadBlob, el, formatBytes, saveBarFor, setDial, sniff, throwIfAborted, tick, UserError, type Result } from './tool';
 import { loadPdf, parseRanges, pdfBlob } from './pdf';
-import { resizable } from './resize';
 
 type ViewKind = 'pages' | 'grid';
 type Tile = 'thumb' | 'card';
@@ -1736,28 +1735,6 @@ export function initPdfApp(): void {
     say('Pages grouped by file.');
   });
 
-  resizable($('[data-resize="left"]'), {
-    key: 'pdf.left',
-    min: () => 150,
-    max: () => Math.max(150, Math.min(440, root.clientWidth * 0.3)),
-    initial: 220,
-    apply: (px) => root.style.setProperty('--pa-left', `${px}px`),
-    fromPointer: (e, s) => s.size + e.clientX - s.x,
-    growKey: 'ArrowRight',
-    shrinkKey: 'ArrowLeft',
-    container: root,
-  });
-  resizable($('[data-resize="right"]'), {
-    key: 'pdf.right',
-    min: () => 260,
-    max: () => Math.max(260, Math.min(480, root.clientWidth * 0.35)),
-    initial: 300,
-    apply: (px) => root.style.setProperty('--pa-right', `${px}px`),
-    fromPointer: (e, s) => s.size - (e.clientX - s.x),
-    growKey: 'ArrowLeft',
-    shrinkKey: 'ArrowRight',
-    container: root,
-  });
   // Bigger thumbnails / cards after the sidebar or grid grows: re-render the ones already seen, once resizing settles.
   new ResizeObserver(() => requeue('thumb')).observe(side);
   new ResizeObserver(() => requeue('card')).observe(grid);

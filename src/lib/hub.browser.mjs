@@ -8,6 +8,8 @@ export default async function checkHub() {
       await new Promise((resolve) => setTimeout(resolve, 16));
     }
   };
+  window.dispatchEvent(new MessageEvent('message', { origin: location.origin, source: window, data: { type: 'tools:open', what: 'settings' } }));
+  assert(!document.querySelector('[data-settings-dialog]').open, 'Unregistered windows must not control hub dialogs');
   const canvas = Object.assign(document.createElement('canvas'), { width: 4, height: 2 });
   canvas.getContext('2d').fillRect(0, 0, 4, 2);
   const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));

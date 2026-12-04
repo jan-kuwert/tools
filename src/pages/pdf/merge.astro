@@ -16,20 +16,26 @@ import ToolShell from '../../components/ToolShell.astro';
       if (files.length < 2) throw new UserError('Add at least two PDFs to merge.');
       const total = files.reduce((s, f) => s + f.size, 0);
       if (total > MAX_TOTAL) throw new UserError('Total size exceeds 200 MB.');
-      const { PDFDocument } = await import('@cantoo/pdf-lib');
-      const out = await PDFDocument.create();
+      const { preparePdf, finishPdf } = await import('../../lib/pdf-compose');
+      const inputs: { bytes: Uint8Array; indices: number[] }[] = [];
       let signed = false;
       for (const [i, f] of files.entries()) {
         throwIfAborted(signal);
         progress(`Adding ${f.name}`, i / files.length);
         await tick();
         const { doc, hasSignature } = await loadPdf(f);
+        if (!doc.getPageCount()) throw new UserError(`“${f.name}” has no pages.`);
         signed ||= hasSignature;
-        for (const p of await out.copyPages(doc, doc.getPageIndices())) out.addPage(p);
+        inputs.push({ bytes: new Uint8Array(await f.arrayBuffer()), indices: doc.getPageIndices() });
       }
+      throwIfAborted(signal);
+      const { doc: out, pages } = await preparePdf(inputs);
+      for (const source of pages) for (const page of source) out.addPage(page);
+      finishPdf(out);
       progress('Saving…');
-      const bytes = await out.save({ useObjectStreams: true });
-      const note = 'Bookmarks and form fields may not be preserved.' + (signed ? ' ' + SIGNATURE_NOTE : '');
+      const bytes = await out.save({ useObjectStreams: true, updateFieldAppearances: false });
+      throwIfAborted(signal);
+      const note = signed ? SIGNATURE_NOTE : undefined;
       return [{ name: 'merged.pdf', blob: pdfBlob(bytes), inputSize: total, note }];
     },
   });

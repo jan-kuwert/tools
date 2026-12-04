@@ -21,7 +21,42 @@ export default async function checkWorkflow() {
     input.dispatchEvent(new Event('change'));
   }
   add('resize');
-  const width = q('[data-setting] input');
+  let width = q('[data-setting] input');
+  const initialWidth = width.value;
+  width.value = '';
+  width.dispatchEvent(new Event('input'));
+  width.dispatchEvent(new Event('change'));
+  q('[data-undo]').click();
+  assert(q('[data-setting] input').value === initialWidth, 'Undo must restore the numeric setting');
+  q('[data-redo]').click();
+  assert(q('[data-setting] input').value === '' && !q('[data-step-error]').hidden, 'Redo must preserve an empty, invalid setting');
+  const key = 'tools:workflow:v1:Untitled workflow';
+  const saved = localStorage.getItem(key);
+  const click = HTMLAnchorElement.prototype.click;
+  /** @type {Promise<string> | undefined} */
+  let exported;
+  try {
+    q('[data-save]').click();
+    await wait(() => q('[data-warn]').open);
+    q('[data-warn-ok]').click();
+    await wait(() => q('[data-notice]').textContent.startsWith('Saved'));
+    assert(JSON.parse(localStorage.getItem(key)).steps[0].value === '', 'Save anyway must retain the empty numeric draft');
+    HTMLAnchorElement.prototype.click = function () { exported = fetch(this.href).then(r => r.text()); };
+    q('[data-export]').click();
+    await wait(() => q('[data-warn]').open);
+    q('[data-warn-ok]').click();
+    await wait(() => exported);
+    const text = await exported;
+    assert(JSON.parse(text).steps[0].value === '', 'Export anyway must retain the empty numeric draft');
+    choose('[data-json]', [new File([text], 'empty-setting.json')]);
+    await wait(() => q('[data-notice]').textContent.startsWith('Imported'));
+    assert(q('[data-setting] input').value === '' && !q('[data-step-error]').hidden, 'Reimport must keep the empty setting editable and invalid');
+  } finally {
+    HTMLAnchorElement.prototype.click = click;
+    if (saved === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, saved);
+  }
+  width = q('[data-setting] input');
   width.value = '24';
   width.dispatchEvent(new Event('input'));
   assert(q('[data-steps] [data-action-title]').textContent.endsWith('24'), 'Step row should show its setting');
@@ -84,5 +119,77 @@ export default async function checkWorkflow() {
     assert(page.getWidth() === 12 && page.getHeight() === 24 && page.getRotation().angle === 90,
       'Result must reflect resize, image rotation, conversion and PDF rotation in order');
   } finally { HTMLAnchorElement.prototype.click = original; }
-  return 'PASS: type-aware steps, safe imports, batch error isolation, rename, actual PDF dimensions and rotation';
+  q('[data-clear-results]').click();
+  choose('[data-json]', [new File([JSON.stringify({ version: 1, name: 'Scrollable results', input: 'txt',
+    steps: [{ action: 'rename', value: '{id}-{name}' }] })], 'scroll.json')]);
+  await wait(() => q('[data-notice]').textContent.includes('Imported “Scrollable results”'));
+  choose('[data-input]', Array.from({ length: 30 }, (_, i) => new File([`file ${i}`], `${i}.txt`, { type: 'text/plain' })));
+  q('#run-batch').click();
+  await wait(() => q('#batch-status').textContent.startsWith('Finished'));
+  const results = q('#batch-list');
+  assert(results.children.length === 30 && results.scrollHeight > results.clientHeight, 'Long results must exceed the visible list');
+  assert(getComputedStyle(results).overflowY === 'auto', 'Long results must allow vertical scrolling');
+  results.scrollTop = results.scrollHeight;
+  assert(results.scrollTop > 0 && results.lastElementChild.getBoundingClientRect().bottom <= results.getBoundingClientRect().bottom + 1,
+    'The last result and its download controls must be reachable by scrolling');
+  return 'PASS: empty numeric draft save/export/import and undo/redo; type-aware steps, batch isolation, actual PDF output and scrollable results';
+}
+
+// In the hub's Workflows frame, via the dev-server module import.
+export async function checkCancellation() {
+  const q = s => document.querySelector(s);
+  const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
+  const wait = async fn => {
+    const end = performance.now() + 15000;
+    while (!fn()) {
+      assert(performance.now() < end, 'Timed out waiting for cancellation');
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+  };
+  function choose(selector, files) {
+    const dt = new DataTransfer();
+    files.forEach(f => dt.items.add(f));
+    q(selector).files = dt.files;
+    q(selector).dispatchEvent(new Event('change'));
+  }
+  assert(window !== parent, 'Run cancellation regression in the hub Workflows frame');
+  q('[data-clear-results]').click();
+  const { PDFDocument } = await import('@cantoo/pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.addPage([10, 20]);
+  const complete = new File([await doc.save()], 'complete.pdf', { type: 'application/pdf' });
+  doc.addPage([30, 40]);
+  const partial = new File([await doc.save()], 'partial.pdf', { type: 'application/pdf' });
+  choose('[data-json]', [new File([JSON.stringify({ version: 1, name: 'Cancellation regression', input: 'pdf',
+    steps: [{ action: 'splitPdf', value: 'each' }, { action: 'rotatePdf' }] })], 'cancel.json')]);
+  await wait(() => q('[data-notice]').textContent.includes('Imported “Cancellation regression”'));
+  const messages = [];
+  const receive = e => { if (e.source === window && e.data?.type === 'tools:output') messages.push(e.data); };
+  parent.addEventListener('message', receive);
+  const observer = new MutationObserver(() => {
+    if (q('#batch-list').children.length === 2) q('#stop-batch').click();
+  });
+  observer.observe(q('#batch-list'), { childList: true });
+  try {
+    choose('[data-input]', [complete, partial]);
+    q('#run-batch').click();
+    await wait(() => q('#batch-status').textContent.startsWith('Stopped'));
+    observer.disconnect();
+    await wait(() => messages.length);
+    assert(q('#batch-list').children.length === 1 && q('#batch-status').textContent.includes('1 file back in the input'),
+      'Cancel must remove partial split outputs and return their input while retaining the completed input');
+    assert(messages.length === 1 && messages[0].name === 'complete-part-1.pdf', 'The hub must receive only retained outputs, never a cancelled split branch');
+    q('#run-batch').click();
+    await wait(() => q('#batch-status').textContent.startsWith('Finished'));
+    await wait(() => messages.length >= 3);
+    assert(q('#batch-status').textContent.includes('2 succeeded, 0 failed') && q('#batch-list').children.length === 3,
+      'Rerun must finish both branches without repeating the completed input');
+    assert(messages.length === 3 && new Set(messages.map(m => m.name)).size === 3,
+      'Hub outputs must contain each completed file exactly once after rerunning');
+  } finally {
+    observer.disconnect();
+    q('#stop-batch').click();
+    parent.removeEventListener('message', receive);
+  }
+  return 'PASS: cancellation drops partial fan-out hub outputs, retains completed inputs and reruns without duplicates';
 }

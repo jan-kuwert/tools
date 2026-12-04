@@ -3,13 +3,15 @@
 import Icon from './Icon.astro';
 import AppBar from './AppBar.astro';
 import ProgressDial from './ProgressDial.astro';
+import Sidebar from './Sidebar.astro';
+import SidebarSection from './SidebarSection.astro';
 import { choiceLabel, RATIOS, SCALES, SIZES } from '../lib/editor';
 
 const accept = 'image/jpeg,image/png,image/webp,image/svg+xml,.svg';
 const cloudReady = Boolean(import.meta.env.PUBLIC_API_URL);
 const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : 'Not available: the cloud service is not configured on this site';
 ---
-<section class="image-editor" data-image-editor data-empty aria-label="Image editor">
+<section class="image-editor" data-image-editor data-sidebar-layout data-empty aria-label="Image editor">
   <form class="ie-body" data-form>
       <div class="ie-tb" role="toolbar" aria-label="Image tools">
         <div class="ie-tb-group ie-title">
@@ -120,11 +122,10 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
       <ul class="ie-thumbs" data-thumbs aria-label="Images" hidden></ul>
     </div>
 
-    <div class="pane-resizer" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize settings panel" data-side-resizer></div>
-
+    <Sidebar id="image-settings" side="right" class="ie-sidebar" aria-label="Image settings">
     <fieldset class="ie-side" data-side disabled>
       <legend class="visually-hidden">Output settings</legend>
-      <div class="ie-arr">
+      <SidebarSection class="ie-arr">
         <fieldset>
           <legend>Layout</legend>
           <div class="segmented">
@@ -156,27 +157,26 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
         </div>
         <p class="ie-note">Drag images to arrange them; they snap together. Untick an image in the strip below to leave it out.</p>
         <p class="warn-box" data-arr-warn hidden></p>
-      </div>
+      </SidebarSection>
       <div class="ie-edit">
-      <fieldset>
+      <SidebarSection as="fieldset">
         <legend>Aspect ratio</legend>
         <div class="ie-chips">
           {RATIOS.map((id) => <label><input type="radio" name="ratio" value={id} checked={id === 'original'} /><span>{choiceLabel(id)}</span></label>)}
           <button class="ie-chip-btn" type="button" data-swap aria-label="Swap orientation" title="Swap orientation (e.g. 3:2 ⇄ 2:3)">⇄</button>
         </div>
-      </fieldset>
       <div class="ie-pair" data-custom-ratio hidden>
         <label class="field"><span>Ratio width</span><input type="number" name="rw" min="0.01" step="any" value="3" inputmode="decimal" /></label>
         <span aria-hidden="true">:</span>
         <label class="field"><span>Ratio height</span><input type="number" name="rh" min="0.01" step="any" value="2" inputmode="decimal" /></label>
       </div>
+      </SidebarSection>
 
-      <fieldset>
+      <SidebarSection as="fieldset">
         <legend>Size, long side (px)</legend>
         <div class="ie-chips">
           {SIZES.filter((id) => id !== 'custom').map((id) => <label><input type="radio" name="size" value={id} /><span>{choiceLabel(id)}</span></label>)}
         </div>
-      </fieldset>
       <fieldset>
         <legend>Scale</legend>
         <div class="ie-chips">
@@ -189,17 +189,18 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
         <label class="field"><span>Height</span><input type="number" name="ch" min="1" step="1" inputmode="numeric" /></label>
         <label class="field"><span>Scale %</span><input type="number" name="pct" min="0.1" step="any" inputmode="decimal" /></label>
       </div>
+      </SidebarSection>
 
-      <fieldset data-fit-set>
+      <SidebarSection as="fieldset" data-fit-set>
         <legend>Fit</legend>
         <div class="segmented">
           <label><input type="radio" name="fit" value="fill" checked /><span>Crop to frame</span></label>
           <label><input type="radio" name="fit" value="fit" /><span>Fit inside</span></label>
         </div>
-      </fieldset>
+      </SidebarSection>
       </div>
 
-      <fieldset>
+      <SidebarSection as="fieldset">
         <legend>Background</legend>
         <div class="ie-bg">
           <div class="segmented" data-bg-set>
@@ -208,9 +209,10 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
           </div>
           <input type="color" name="colour" value="#ffffff" aria-label="Background colour" />
         </div>
-      </fieldset>
+      </SidebarSection>
 
       <div class="ie-edit">
+      <SidebarSection>
       <div class="field" data-quality-field>
         <span id="ie-quality">Quality</span>
         <div class="ie-quality">
@@ -223,8 +225,9 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
       <p class="ie-note" data-svg-note hidden>SVG is rasterized: it is saved as pixels, drawn sharp at the output size. Crop and Cut convert it to pixels.</p>
       <p class="warn-box" data-upscale-warn role="status" hidden></p>
       <p class="warn-box" data-problem hidden></p>
+      </SidebarSection>
 
-      <div class="ie-actions">
+      <SidebarSection class="ie-actions">
         <p class="warn-box" data-jpeg-warn hidden>JPEG has no transparency: transparent areas get the background colour.</p>
         <dl class="ie-out">
           <dt>Output</dt><dd data-dims>–</dd>
@@ -239,10 +242,10 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
         </div>
         <button class="btn" type="button" data-download-all hidden>Download all (ZIP)</button>
         <p class="status" data-status role="status" aria-live="polite"></p>
-      </div>
+      </SidebarSection>
       </div>
 
-      <div class="ie-actions ie-arr">
+      <SidebarSection class="ie-actions ie-arr">
         <dl class="ie-out">
           <dt>Canvas</dt><dd data-arr-size>–</dd>
           <dt>Images</dt><dd data-arr-count>–</dd>
@@ -250,8 +253,9 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
         <button class="btn btn-primary" type="button" data-merge><Icon name="check" />Merge into one image</button>
         <button class="btn" type="button" data-arrange-done>Back to editing</button>
         <p class="status" data-status role="status" aria-live="polite"></p>
-      </div>
+      </SidebarSection>
     </fieldset>
+    </Sidebar>
   </form>
 
   <dialog data-consent aria-labelledby="consent-title">
@@ -299,25 +303,15 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
   .ie-flip-v svg { transform: rotate(90deg); }
 
   /* Toolbar across the full width; stage and settings sidebar below it. */
-  .ie-body { display: grid; grid-template-columns: minmax(0, 1fr) auto var(--ie-side, 340px); grid-template-rows: auto minmax(0, 1fr); height: clamp(560px, calc(100dvh - 140px), 920px); }
+  .ie-body { display: grid; grid-template-columns: minmax(0, 1fr) var(--sidebar-right, var(--sidebar-width, 320px)); grid-template-rows: auto minmax(0, 1fr); height: clamp(560px, calc(100dvh - 140px), 920px); }
   .ie-body > .ie-tb { grid-column: 1 / -1; container-type: inline-size; }
   .ie-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--app-stage); color: var(--fg); }
 
-  /* Toolbar: compact groups with dividers, 34 px controls. */
-  .ie-tb { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0; padding: 0.4rem 0.5rem; background: var(--app-bar); border-bottom: 1px solid var(--app-line); }
   .ie-tb-group { display: flex; align-items: center; gap: 0.1rem; padding: 0 0.4rem; }
   .ie-tb-group + .ie-tb-group { border-left: 1px solid var(--app-line); }
   .ie-tb-end { margin-left: auto; }
   .ie-title { padding-left: 0; }
   .ie-tb-group.ie-tb-actions { border-left: 0; padding-left: 0; }
-  .ie-tool {
-    display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-width: 34px; height: 34px; padding: 0 0.5rem;
-    border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; white-space: nowrap;
-  }
-  .ie-tool:hover:not(:disabled) { background: var(--app-hover); }
-  .ie-tool:disabled { opacity: 0.4; cursor: default; }
-  .ie-tool:focus-visible, label.ie-tool:focus-within { outline: 3px solid var(--accent); outline-offset: 1px; }
-  .ie-tool[hidden] { display: none; }
   .ie-zoom input { width: 6rem; }
   /* Keep the toolbar on one line: short labels go first, the cloud action keeps its label longest. */
   @container (max-width: 1320px) { .ie-short, .ie-tb .ab-label { display: none; } }
@@ -391,23 +385,13 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
   .image-editor[data-arranging] li:has(.ie-include:not(:checked)) .ie-thumb { opacity: 0.4; }
 
   /* Arrange mode swaps the editing controls for the arrange panel. */
-  .ie-side > .ie-edit, .ie-side > .ie-arr:not(.ie-actions) { display: contents; }
+  .ie-sidebar .ie-side, .ie-side > .ie-edit { display: contents; }
   .image-editor:not([data-arranging]) .ie-arr, .image-editor[data-arranging] .ie-edit { display: none; }
-  .ie-zorder { display: flex; gap: 0.4rem; }
-  .ie-zorder .btn { flex: 1; justify-content: center; padding: 0.4rem 0.6rem; font-size: 0.85rem; }
+  .ie-zorder { display: flex; flex-wrap: wrap; gap: 0.4rem; }
   .ie-arr-nums > span { visibility: hidden; }
-  .ie-actions.ie-arr .btn { justify-content: center; }
   [data-arrange][aria-pressed='true'] { background: var(--app-selected); color: var(--accent); }
 
-  .ie-side { display: grid; gap: 0.9rem; align-content: start; min-width: 0; margin: 0; padding: 1rem; border: 0; border-left: 1px solid var(--app-line); background: var(--app-side); font-size: 0.92rem; overflow-y: auto; overscroll-behavior: contain; }
   .ie-side:disabled :is(fieldset, .field, .ie-pair, .ie-size, .ie-check, .ie-note, .ie-actions > *):not(:is(fieldset fieldset, .ie-pair, .ie-size) *) { opacity: 0.5; }
-  .ie-side fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-  .ie-side fieldset legend, .ie-side .field > span { font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 0.4rem; padding: 0; }
-  .ie-side .field { gap: 0.15rem; }
-  .ie-side input[type='number'], .ie-side select { width: 100%; height: 34px; padding: 0 0.55rem; border-radius: 8px; border-color: var(--app-line); }
-  .ie-side .segmented { display: flex; background: var(--app-hover); }
-  .ie-side .segmented label { flex: 1; text-align: center; }
-  .ie-side .segmented span { padding: 0.3rem 0.5rem; font-size: 0.86rem; }
   .ie-side [type='range'] { width: 100%; }
   .ie-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
   .ie-chips label { position: relative; }
@@ -418,24 +402,23 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
   .ie-chips input:focus-visible + span, .ie-chip-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
   .ie-chip-btn { cursor: pointer; }
   .ie-chip-btn:disabled { opacity: 0.4; cursor: default; }
-  .ie-pair { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.4rem; align-items: end; }
+  .ie-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.4rem; align-items: end; }
   .ie-pair[hidden] { display: none; }
-  .ie-size { display: grid; grid-template-columns: 1fr auto 1fr 0.9fr; gap: 0.4rem; align-items: end; }
+  .ie-size { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.4rem; align-items: end; }
+  .ie-size > .field:last-child { grid-column: 1 / -1; }
   .ie-pair > span, .ie-size > span { padding-bottom: 0.45rem; color: var(--muted); }
-  .ie-check { display: flex; gap: 0.5rem; align-items: center; }
   .ie-check input, .ie-bg [type='color'] { accent-color: var(--accent); }
   .ie-bg { display: flex; gap: 0.5rem; align-items: center; }
   .ie-bg .segmented { flex: 1; }
   .ie-bg [type='color'] { width: 2.6rem; height: 2.1rem; padding: 2px; border: 1px solid var(--app-line); border-radius: 8px; background: var(--app-side); cursor: pointer; flex: none; }
   .ie-bg [type='color']:disabled { opacity: 0.35; cursor: default; }
   .ie-side .warn-box { margin: 0; }
-  .ie-note { margin: -0.5rem 0 0; font-size: 0.8rem; color: var(--muted); }
+  .ie-note { margin: 0; font-size: 0.8rem; color: var(--muted); }
   .ie-quality { display: flex; gap: 0.6rem; align-items: center; }
   .ie-side .ie-quality [type='number'] { width: 4.5rem; flex: none; }
   .ie-out { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.75rem; margin: 0; padding: 0.5rem 0.7rem; border-radius: 10px; background: var(--app-hover); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
   .ie-out dt { color: var(--muted); }
   .ie-out dd { margin: 0; text-align: right; font-weight: 600; }
-  .ie-actions { display: grid; gap: 0.55rem; position: sticky; bottom: 0; margin: 0 -1rem -1rem; padding: 0.75rem 1rem 1rem; background: var(--app-side); border-top: 1px solid var(--app-line); }
   .ie-side [data-save] select { width: 6.5rem; font-weight: 600; }
   .ie-actions .status { margin: 0; min-height: 0; font-size: 0.85rem; }
   .ie-actions .status:empty { display: none; }
@@ -460,10 +443,8 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
   .ie-meta-acts { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 0.8rem; margin-top: 0.4rem; border-top: 1px solid var(--border); }
   .ie-meta .ie-note { margin: 0.6rem 0 0; }
 
-  @media (max-width: 820px) {
+  @media (max-width: 860px) {
     .ie-body { grid-template-columns: minmax(0, 1fr); height: auto; }
-    .ie-body > .pane-resizer { display: none; }
-    .ie-side { border-left: 0; border-top: 1px solid var(--app-line); overflow: visible; }
     .ie-stage { flex: none; height: clamp(300px, 58dvh, 540px); }
     .ie-tool-label { display: none; }
   }

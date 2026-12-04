@@ -175,6 +175,13 @@ test('elevation smoothing never averages disconnected segments', () => {
   assert.equal(t.segs[0][0].ele, 0);
 });
 
+test('maximum speed spans untimed points without joining disconnected segments', () => {
+  const pts = line(31);
+  for (let i = 1; i < pts.length; i += 2) delete pts[i].time;
+  near(stats(track([pts])).maxSpeed, 11.1195, 0.001);
+  assert.equal(stats(track([[pts[0]], [pts.at(-1)]])).maxSpeed, undefined);
+});
+
 test('insert interpolates within a segment but copies endpoint values across gaps', () => {
   const a = [{ lat: 0, lon: 0, ele: 0, time: T0 }, { lat: 0, lon: 2, ele: 10, time: T0 + 10_000 }];
   const b = [{ lat: 0, lon: 4, ele: 1000, time: T0 + 100_000 }];

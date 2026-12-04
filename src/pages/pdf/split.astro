@@ -19,7 +19,7 @@ import ToolShell from '../../components/ToolShell.astro';
 </ToolShell>
 
 <script>
-  import { zipSync } from 'fflate';
+  import { archiveFiles, createZip } from '../../lib/archive';
   import { createTool, replaceExt, throwIfAborted, tick, UserError, type Result } from '../../lib/tool';
   import { loadPdf, parseRanges, pdfBlob, SIGNATURE_NOTE } from '../../lib/pdf';
 
@@ -56,6 +56,7 @@ import ToolShell from '../../components/ToolShell.astro';
       const mode = data.get('mode');
       const { doc, hasSignature } = await loadPdf(f);
       const count = doc.getPageCount();
+      if (!count) throw new UserError('This PDF has no pages.');
       let groups: number[][];
       if (mode === 'each') groups = doc.getPageIndices().map((i) => [i]);
       else {
@@ -63,25 +64,27 @@ import ToolShell from '../../components/ToolShell.astro';
         if (mode === 'extract') groups = [groups.flat()];
       }
 
-      const { PDFDocument } = await import('@cantoo/pdf-lib');
+      const { preparePdf, finishPdf } = await import('../../lib/pdf-compose');
+      const bytes = new Uint8Array(await f.arrayBuffer());
       const base = replaceExt(f.name, '').slice(0, -1);
       const results: Result[] = [];
       for (const [i, idx] of groups.entries()) {
         throwIfAborted(signal);
         progress(`Creating PDF ${i + 1} of ${groups.length}`, i / groups.length);
         await tick();
-        const out = await PDFDocument.create();
-        for (const p of await out.copyPages(doc, idx)) out.addPage(p);
+        const { doc: out, pages } = await preparePdf([{ bytes, indices: idx }]);
+        for (const page of pages[0]) out.addPage(page);
+        finishPdf(out);
         const label = idx.length === 1 ? `p${idx[0] + 1}` : `p${idx[0] + 1}-${idx[idx.length - 1] + 1}`;
         const name = mode === 'extract' ? `${base}-extract.pdf` : `${base}-${label}.pdf`;
-        results.push({ name, blob: pdfBlob(await out.save({ useObjectStreams: true })) });
+        results.push({ name, blob: pdfBlob(await out.save({ useObjectStreams: true, updateFieldAppearances: false })) });
       }
       if (hasSignature) results[0].note = SIGNATURE_NOTE;
       if (results.length > 1) {
         progress('Packing ZIP…');
-        const entries: Record<string, [Uint8Array, { level: 0 }]> = {};
-        for (const r of results) entries[r.name] = [new Uint8Array(await r.blob.arrayBuffer()), { level: 0 }];
-        results.unshift({ name: `${base}-split.zip`, blob: new Blob([zipSync(entries) as BlobPart], { type: 'application/zip' }), note: `All ${results.length} PDFs` });
+        const entries = archiveFiles(results.map((r) => ({ file: new File([r.blob], r.name), dir: '' })));
+        const blob = await createZip(entries, 0, signal, (fraction) => progress('Packing ZIP…', fraction));
+        results.unshift({ name: `${base}-split.zip`, blob, note: `All ${results.length} PDFs` });
       }
       return results;
     },

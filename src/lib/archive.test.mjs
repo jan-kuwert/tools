@@ -48,6 +48,12 @@ test('sanitization cannot introduce unresolved directory collisions', () => {
   assert.deepEqual(files.map((file) => file.name), ['foo (2)', 'foo/bar (2)', 'foo (3)', 'foo/bar/baz']);
 });
 
+test('ZIP creation retains files whose timestamps exceed the DOS date range', async () => {
+  const files = [0, new Date(2100, 0, 1).getTime()].map((mtime, i) => ({ name: `${i}.txt`, blob: new Blob([String(i)]), mtime }));
+  const zip = await createZip(files, 0, new AbortController().signal, () => {});
+  assert.deepEqual([...contents(new Uint8Array(await zip.arrayBuffer()))], [['0.txt', '0'], ['1.txt', '1']]);
+});
+
 test('abort during the final file read rejects instead of producing a ZIP', async () => {
   const controller = new AbortController();
   class CancellingBlob extends Blob {

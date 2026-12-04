@@ -5,7 +5,6 @@ import {
   CHECKS, LEVELS, PRESETS, ROLES, THRESHOLDS, formatColor, formatRatio, hslToRgb, hsvToRgb, luminance, paletteCss, parseColor, parseCssColors, parseHex, ratioOf, rgbToHsl, rgbToHsv, toHex,
   type Check, type CheckKind, type ColorFormat, type ImportedPalette, type Variant,
 } from './color';
-import { resizable } from './resize';
 import { createSaveBar, textTypes } from './tool';
 
 type EyeDropperCtor = new () => { open(): Promise<{ sRGBHex: string }> };
@@ -589,8 +588,7 @@ export function initColorsApp(): void {
   });
   $('[data-save]').append(save.el);
 
-  // ---------- Sidebar: resizable, and collapsible to swatches only ----------
-  const body = $('.co-body');
+  // ---------- Sidebar collapse ----------
   const sideToggle = $<HTMLButtonElement>('[data-toggle-side]');
   let sideOpen = true;
   function setSide(show: boolean) {
@@ -601,18 +599,6 @@ export function initColorsApp(): void {
     sideToggle.title = show ? 'Collapse the sidebar to swatches' : 'Expand the sidebar';
   }
   sideToggle.addEventListener('click', () => setSide(!sideOpen));
-  resizable($('[data-resize-side]'), {
-    key: 'colors.side',
-    min: () => 260,
-    max: () => Math.max(260, Math.round(app.clientWidth / 2)),
-    initial: 340,
-    apply: (v) => app.style.setProperty('--co-sw', `${v}px`),
-    // The handle sits on the sidebar's left edge and the sidebar ends at the app's right edge.
-    fromPointer: (e) => body.getBoundingClientRect().right - e.clientX,
-    growKey: 'ArrowLeft',
-    shrinkKey: 'ArrowRight',
-    container: app,
-  });
 
   useModel(m);
 }

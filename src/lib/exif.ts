@@ -186,10 +186,11 @@ function parseRatio(s: string): [number, number] | undefined {
 /** Entry `e` with a typed value, or undefined if the value does not fit its type. */
 export function withValue(e: Entry, s: string, le: boolean): Entry | undefined {
   if (e.type === 2) return asciiEntry(e.tag, s);
+  if (s === show(e, le)) return e;
   if (e.type === 5 || e.type === 10) {
     const r = parseRatio(s);
-    const max = e.type === 5 ? 0xffffffff : 0x7fffffff;
-    if (!r || (e.type === 5 && r[0] < 0) || Math.abs(r[0]) > max || r[1] > max) return;
+    const [min, max] = e.type === 5 ? [0, 0xffffffff] : [-0x80000000, 0x7fffffff];
+    if (!r || r[0] < min || r[0] > max || r[1] > max) return;
     return rationalsEntry(e.tag, e.type, [r], le);
   }
   const x = Number(s);

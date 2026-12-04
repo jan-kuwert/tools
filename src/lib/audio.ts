@@ -30,6 +30,18 @@ const find = (b: Uint8Array, s: string, from = 0) => {
   return -1;
 };
 
+/** Leading ID3v2 tag length, or undefined for a malformed or truncated tag. */
+export function id3Offset(head: Uint8Array, size: number): number | undefined {
+  if (!is(head, 0, 'ID3')) return 0;
+  const version = head[3];
+  if (head.length < 10 || version < 2 || version > 4 || head[4] === 255 ||
+    (head[5] & (version === 2 ? 0x3f : version === 3 ? 0x1f : 0x0f)) ||
+    ((head[6] | head[7] | head[8] | head[9]) & 0x80)) return;
+  const offset = 10 + ((head[6] << 21) | (head[7] << 14) | (head[8] << 7) | head[9]) +
+    (version === 4 && (head[5] & 0x10) ? 10 : 0);
+  return offset <= size ? offset : undefined;
+}
+
 /** Read format, sample rate, channels and duration from the container header. Falls back to 44.1 kHz. */
 export async function probeAudio(file: Blob): Promise<AudioInfo> {
   const info = (await parseHeader(file).catch(() => undefined)) ?? { format: 'Unknown', sampleRate: 44100, lossless: false, audioBytes: file.size };
@@ -57,11 +69,9 @@ async function parseHeader(file: Blob): Promise<AudioInfo | undefined> {
     const rate = f8 >= 0 ? d.getFloat64(f8 + 2) : f4 >= 0 ? d.getFloat32(f4 + 2) : 48000;
     return { format: 'WebM', sampleRate: Math.round(rate), channels: ch >= 0 ? head[ch + 2] : undefined, lossless: false, audioBytes: file.size };
   }
-  let tag = 0;
-  if (is(head, 0, 'ID3')) {
-    tag = 10 + ((head[6] << 21) | (head[7] << 14) | (head[8] << 7) | head[9]) + (head[5] & 0x10 ? 10 : 0);
-    head = await bytes(file, tag, 64 * 1024);
-  }
+  const tag = id3Offset(head, file.size);
+  if (tag === undefined) return;
+  if (tag) head = await bytes(file, tag, 64 * 1024);
   if (is(head, 0, 'fLaC')) {
     const s = 8; // STREAMINFO is always the first metadata block.
     const sampleRate = (head[s + 10] << 12) | (head[s + 11] << 4) | (head[s + 12] >> 4);
@@ -321,6 +331,7 @@ export async function encodeLossy(
     onProgress(Math.min(1, (i + CHUNK) / frames));
     await tick();
   }
+  throwIfAborted(signal);
   parts.push(enc.finalize().slice());
   if (plan.format === 'mp3') parts.unshift(lameInfoFrame(parts, frames));
   return new Blob(parts as BlobPart[], { type: mime });

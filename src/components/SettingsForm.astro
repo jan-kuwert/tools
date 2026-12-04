@@ -87,14 +87,14 @@ import { choiceLabel, RATIOS, SIZES } from '../lib/editor';
       editorRatio: data.get('editorRatio') as Prefs['editorRatio'],
       editorSize: data.get('editorSize') as Prefs['editorSize'],
     };
-    savePrefs(prefs);
+    const persisted = savePrefs(prefs);
     applyTheme(prefs.theme);
-    saved.textContent = 'Saved.';
+    saved.textContent = persisted ? 'Saved.' : 'Browser storage is unavailable; preferences were not saved.';
   });
   form.querySelector('[data-reset]')!.addEventListener('click', () => {
-    resetPrefs();
+    const reset = resetPrefs();
     fill();
-    saved.textContent = 'Preferences reset.';
+    saved.textContent = reset ? 'Preferences reset.' : 'Browser storage is unavailable; preferences could not be reset.';
   });
   fill();
 </script>

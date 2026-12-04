@@ -1,13 +1,11 @@
 ---
 // GPX category app: load tracks from runs, rides and watches; view, edit, clean up, merge and export them.
 // Behaviour: src/lib/gpx-app.ts; parsing and edits: src/lib/gpx.ts.
-import Base from '../../layouts/Base.astro';
+import AppShell from '../../components/AppShell.astro';
 import Icon from '../../components/Icon.astro';
 import AppBar from '../../components/AppBar.astro';
-import ModeBadge from '../../components/ModeBadge.astro';
-import { categories, href } from '../../tools';
-
-const category = categories.find((c) => c.id === 'gpx')!;
+import Sidebar from '../../components/Sidebar.astro';
+import SidebarSection from '../../components/SidebarSection.astro';
 const types = ['running', 'trail_running', 'walking', 'hiking', 'cycling', 'road_biking', 'mountain_biking', 'swimming', 'skiing', 'other'];
 
 // Empty-state backdrop: wobbly topographic contours around two hills in opposite corners (centre stays clear).
@@ -26,20 +24,8 @@ const hills = [
   [990, 490, 2.4],
 ].flatMap(([cx, cy, seed]) => Array.from({ length: 8 }, (_, i) => ({ d: contour(cx, cy, 34 + i * 34, seed + i * 0.35), major: i % 4 === 3 })));
 ---
-<Base title="GPX · Tools" description={category.blurb}>
-  <div class="tool-shell" data-wide>
-    <div class="crumbs"><a href={href()}>All tools</a> / <a href={href() + '#gpx'}>GPX</a></div>
-    <div class="tool-head">
-      <h1>GPX</h1>
-      <ModeBadge mode="local" />
-    </div>
-    <p class="tool-summary">{category.blurb}</p>
-    <div class="privacy-note privacy-local" role="note">
-      <Icon name="lock" />
-      <p><strong>Runs in your browser; nothing is uploaded.</strong> <a href={href('privacy')}>How we check</a></p>
-    </div>
-
-    <section class="gpx-app" data-gpx-app data-empty aria-label="GPX">
+<AppShell category="gpx">
+    <section class="gpx-app" data-gpx-app data-sidebar-layout data-empty aria-label="GPX">
       <header class="gx-tb">
         <AppBar part="switch" current="gpx" />
         <button class="gx-tool" type="button" data-open title="Add GPX files"><Icon name="plus" /><span class="gx-label">Add files</span></button>
@@ -68,14 +54,14 @@ const hills = [
       </div>
 
       <div class="gx-body">
-        <aside class="gx-side" aria-labelledby="gx-tracks-title">
-          <div class="gx-side-head">
+        <Sidebar id="gpx-tracks" side="left" class="gx-side" aria-labelledby="gx-tracks-title">
+          <div class="gx-side-head" slot="header">
             <h2 id="gx-tracks-title">Tracks</h2>
             <button class="gx-link" type="button" data-tick-all>Select all</button>
           </div>
           <ol class="gx-list" data-list></ol>
-          <p class="gx-hint">Tick tracks to merge or export them together. Drag the handle or press Alt+↑/↓ to reorder; double-click a name to rename.</p>
-        </aside>
+          <p class="gx-hint" slot="footer">Tick tracks to merge or export them together. Drag the handle or press Alt+↑/↓ to reorder; double-click a name to rename.</p>
+        </Sidebar>
 
         <div class="gx-main">
           <div class="gx-map" data-map tabindex="0" role="application" aria-roledescription="map" aria-label="Track map. Drag or arrow keys pan, wheel, pinch or +/− zoom, F fits.">
@@ -113,9 +99,8 @@ const hills = [
           </label>
         </div>
 
-        <aside class="gx-insp" aria-label="Inspector">
-          <div class="gx-insp-scroll" data-insp>
-            <section class="gx-track" aria-labelledby="gx-track-title">
+        <Sidebar id="gpx-inspector" side="right" class="gx-insp" data-insp aria-label="Inspector">
+            <SidebarSection class="gx-track" aria-labelledby="gx-track-title">
               <h2 id="gx-track-title">Track</h2>
               <label class="field"><span>Name</span><input type="text" data-name autocomplete="off" spellcheck="false" /></label>
               <label class="field">
@@ -124,9 +109,9 @@ const hills = [
                 <datalist id="gx-types">{types.map((t) => <option value={t} />)}</datalist>
               </label>
               <dl class="gx-stats" data-stats aria-label="Statistics"></dl>
-            </section>
+            </SidebarSection>
 
-            <section class="gx-sel" aria-labelledby="gx-sel-title">
+            <SidebarSection class="gx-sel" aria-labelledby="gx-sel-title">
               <h2 id="gx-sel-title">Selection</h2>
               <p class="gx-note" data-sel-info></p>
               <div class="gx-row">
@@ -146,15 +131,15 @@ const hills = [
                 <button class="btn" type="button" data-act="split" disabled><Icon name="scissor" />Split at cursor</button>
                 <button class="btn" type="button" data-act="clear" disabled><Icon name="xmark" />Clear</button>
               </div>
-            </section>
+            </SidebarSection>
 
-            <section class="gx-point" data-point-sec hidden aria-labelledby="gx-point-title">
+            <SidebarSection class="gx-point" data-point-sec hidden aria-labelledby="gx-point-title">
               <h2 id="gx-point-title">Point</h2>
               <dl class="gx-stats" data-point></dl>
               <button class="btn" type="button" data-act="delete-point"><Icon name="trash" />Delete point</button>
-            </section>
+            </SidebarSection>
 
-            <section class="gx-clean" data-clean-sec aria-labelledby="gx-clean-title">
+            <SidebarSection class="gx-clean" data-clean-sec aria-labelledby="gx-clean-title">
               <h2 id="gx-clean-title">Clean up</h2>
               <form class="gx-form" data-clean="pauses">
                 <p class="gx-form-title">Remove pauses</p>
@@ -221,9 +206,9 @@ const hills = [
                 <p class="gx-form-title">Reverse direction</p>
                 <button class="btn" type="submit"><Icon name="reverse" />Reverse track</button>
               </form>
-            </section>
+            </SidebarSection>
 
-            <section class="gx-merge" data-merge-sec aria-labelledby="gx-merge-title">
+            <SidebarSection class="gx-merge" data-merge-sec aria-labelledby="gx-merge-title">
               <h2 id="gx-merge-title">Merge</h2>
               <p class="gx-note" data-merge-info></p>
               <fieldset>
@@ -245,11 +230,10 @@ const hills = [
                 <button class="btn" type="button" data-act="merge" disabled><Icon name="merge" />Merge tracks</button>
                 <button class="btn" type="button" data-act="combine" disabled><Icon name="download" />Combine into one file</button>
               </div>
-            </section>
+            </SidebarSection>
             <p class="gx-limits">GPX 1.0 and 1.1 · up to 50 MB per file</p>
-          </div>
 
-          <section class="gx-export" aria-labelledby="gx-export-title">
+          <SidebarSection class="gx-export" slot="footer" aria-labelledby="gx-export-title">
             <h2 id="gx-export-title">Export</h2>
             <fieldset>
               <legend class="visually-hidden">Tracks to export</legend>
@@ -262,8 +246,8 @@ const hills = [
             <label class="gx-check"><input type="checkbox" data-each />Export each track as a separate file</label>
             <button class="btn btn-primary" type="button" data-export disabled><Icon name="download" />Export GPX</button>
             <p class="gx-note" data-export-info aria-live="polite"></p>
-          </section>
-        </aside>
+          </SidebarSection>
+        </Sidebar>
       </div>
 
       <template data-icons>
@@ -273,8 +257,7 @@ const hills = [
         <Icon name="trash" class="i-trash" />
       </template>
     </section>
-  </div>
-</Base>
+</AppShell>
 
 <style is:global>
   .gpx-app {
@@ -292,19 +275,11 @@ const hills = [
     overflow: hidden;
   }
   .gpx-app .icon svg { width: 18px; height: 18px; }
-  .gpx-app h2 { margin: 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
   /* Whole-surface drop highlight. */
   .gpx-app.gx-over::after { content: ''; position: absolute; inset: 0; z-index: 20; border-radius: inherit; box-shadow: inset 0 0 0 3px var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); pointer-events: none; }
 
   /* Toolbar */
-  .gx-tb { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; padding: 0.45rem 0.6rem; background: var(--app-bar); border-bottom: 1px solid var(--app-line); }
   .gx-group { display: flex; align-items: center; gap: 0.1rem; }
-  .gx-tool {
-    display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-width: 34px; height: 34px; padding: 0 0.5rem;
-    border: 0; border-radius: 8px; background: transparent; color: var(--fg); font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; white-space: nowrap;
-  }
-  .gx-tool:hover:not(:disabled) { background: var(--app-hover); }
-  .gx-tool:disabled { opacity: 0.4; cursor: default; }
   .gx-tool[aria-pressed='true'] { background: var(--app-selected); color: var(--accent); }
   .gx-end { display: flex; align-items: center; gap: 0.35rem; margin-left: auto; }
 
@@ -313,15 +288,15 @@ const hills = [
   .gx-msg[data-kind='error'] { background: color-mix(in srgb, var(--error) 10%, var(--surface)); color: var(--error); }
   .gx-msg[data-kind='error'] .gx-tool { color: inherit; }
 
-  .gx-body { flex: 1; display: grid; grid-template-columns: 270px minmax(0, 1fr) 300px; min-height: 0; }
-  .gpx-app[data-empty] .gx-body { grid-template-columns: 0 minmax(0, 1fr) 300px; }
+  .gx-body { flex: 1; display: grid; grid-template-columns: var(--sidebar-left, var(--sidebar-width)) minmax(0, 1fr) var(--sidebar-right, var(--sidebar-width)); min-height: 0; }
+  .gpx-app[data-empty] .gx-body { grid-template-columns: 0 minmax(0, 1fr) var(--sidebar-right, var(--sidebar-width)); }
   .gpx-app[data-empty] .gx-side { visibility: hidden; overflow: hidden; }
 
   /* Track list */
-  .gx-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--app-side); border-right: 1px solid var(--app-line); }
-  .gx-side-head { display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 0.75rem 0.35rem; }
+  .gx-side > .sidebar-scroll { display: flex; flex-direction: column; }
+  .gx-side-head { display: flex; align-items: center; justify-content: space-between; }
   .gx-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
-  .gx-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0; padding: 0 0.4rem; display: grid; align-content: start; gap: 2px; }
+  .gx-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0; padding: 0; display: grid; align-content: start; gap: 2px; }
   .gx-item { position: relative; display: grid; grid-template-columns: auto auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 0.15rem; padding: 0.3rem 0.2rem; border-radius: 10px; border: 2px solid transparent; }
   .gx-item:hover { background: var(--app-hover); }
   .gx-item[aria-current='true'] { background: var(--app-selected); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
@@ -341,7 +316,7 @@ const hills = [
   .gx-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.86rem; font-weight: 650; }
   .gx-item-meta { font-size: 0.74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
   .gx-item-meta:empty { display: none; }
-  .gx-hint { margin: 0; padding: 0.6rem 0.75rem; font-size: 0.75rem; color: var(--muted); border-top: 1px solid var(--app-line); }
+  .gx-hint { margin: 0; font-size: 0.75rem; color: var(--muted); }
   .gx-dragging, .gx-dragging * { cursor: grabbing !important; user-select: none; }
 
   /* Map and profile */
@@ -394,29 +369,18 @@ const hills = [
   @keyframes gx-walk { to { stroke-dashoffset: -32; } }
 
   /* Inspector: sections scroll, Export stays pinned at the bottom. */
-  .gx-insp { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--app-side); border-left: 1px solid var(--app-line); font-size: 0.9rem; }
-  .gx-insp-scroll { flex: 1; min-height: 0; display: grid; align-content: start; gap: 1.2rem; overflow-y: auto; overscroll-behavior: contain; padding: 1rem; }
-  .gx-insp section { display: grid; gap: 0.6rem; }
   .gpx-app[data-empty] :is(.gx-track, .gx-sel, .gx-point) { display: none; }
   .gx-insp section[data-highlight] { margin: -0.5rem; padding: 0.5rem; border-radius: 10px; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
-  .gx-insp fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-  .gx-insp legend, .gx-insp .field > span { padding: 0; margin-bottom: 0.3rem; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .gx-insp .field { gap: 0; min-width: 0; }
-  .gx-insp :is(input[type='text'], input[type='number'], input[type='date'], input[type='time'], select) { width: 100%; min-width: 0; padding: 0.35rem 0.55rem; font-size: 0.88rem; }
   .gx-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
   .gx-seg { display: flex; }
   .gx-seg label { flex: 1; text-align: center; }
-  .gx-seg span { padding: 0.3rem 0.35rem; font-size: 0.82rem; }
   .gx-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
-  .gx-insp .btn { justify-content: flex-start; padding: 0.42rem 0.6rem; font-size: 0.84rem; }
   .gx-insp .btn .icon svg { width: 16px; height: 16px; }
-  /* Clean-up tools as flat groups divided by hairlines (like the image editor's sidebar), not cards. */
-  .gx-form { display: grid; gap: 0.4rem; padding-top: 0.75rem; border-top: 1px solid var(--app-line); }
+  .gx-form { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--app-line); }
   .gx-insp h2 + .gx-form { padding-top: 0; border-top: 0; }
-  .gx-form .btn { justify-self: start; padding-block: 0.32rem; }
+  .gx-form .btn { justify-self: start; }
   .gx-form .gx-row:has(.btn) { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .gx-form-title { margin: 0; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
-  .gx-form .field > span { font-size: 0.68rem; margin-bottom: 0.2rem; }
+  .gx-form-title { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
   .gx-check { display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; }
   .gx-check input { accent-color: var(--accent); }
   .gx-stats { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.75rem; margin: 0; padding: 0.5rem 0.7rem; border-radius: 10px; background: var(--app-hover); font-size: 0.84rem; font-variant-numeric: tabular-nums; }
@@ -426,7 +390,7 @@ const hills = [
   .gx-note:empty { display: none; }
   .gx-insp .warn-box { margin: 0; }
   .gx-limits { margin: 0; font-size: 0.8rem; color: var(--muted); }
-  .gx-export { flex: none; padding: 0.85rem 1rem 1rem; background: var(--app-bar); border-top: 1px solid var(--app-line); }
+  .gx-export { background: var(--app-bar); }
   .gx-export .btn-primary { justify-content: center; }
 
   @media (max-width: 860px) {
@@ -439,8 +403,8 @@ const hills = [
     .gx-list { max-height: 260px; }
     .gx-prof { height: 130px; }
     .gx-insp { order: 3; border-left: 0; border-top: 1px solid var(--app-line); }
-    .gx-insp-scroll { overflow: visible; }
-    .gx-export { position: sticky; bottom: 0; z-index: 4; }
+    .gx-insp > .sidebar-scroll { overflow: visible; }
+    .gx-insp > .sidebar-footer { position: sticky; bottom: 0; z-index: 4; background: var(--app-bar); }
     .gx-label { display: none; }
   }
   @media (max-width: 480px) {

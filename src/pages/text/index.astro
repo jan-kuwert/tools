@@ -1,12 +1,10 @@
 ---
 // Text app: an editor-style workspace for JSON, JavaScript, Markdown and plain text. Behaviour: src/lib/text-app.ts.
-import Base from '../../layouts/Base.astro';
+import AppShell from '../../components/AppShell.astro';
 import Icon from '../../components/Icon.astro';
 import AppBar from '../../components/AppBar.astro';
-import ModeBadge from '../../components/ModeBadge.astro';
-import { categories, href } from '../../tools';
-
-const cat = categories.find((c) => c.id === 'text')!;
+import Sidebar from '../../components/Sidebar.astro';
+import SidebarSection from '../../components/SidebarSection.astro';
 // Cloned into client-built rows (explorer, tabs, output).
 const rowIcons = ['doc', 'braces', 'code', 'files', 'images', 'pdf', 'edit', 'download', 'trash', 'xmark', 'warning', 'check', 'compare'] as const;
 
@@ -66,20 +64,8 @@ const windows = [
   { name: 'pretty.ts', lines: ghost.slice(-18), first: ghost.length - 17, at: 'translate(820 70) rotate(5)' },
 ].map((w) => ({ ...w, height: 50 + w.lines.length * LINE }));
 ---
-<Base title={`${cat.label} · Tools`} description={cat.blurb}>
-  <div class="tool-shell" data-wide>
-    <div class="crumbs"><a href={href()}>All tools</a> / <a href={href() + '#text'}>{cat.label}</a></div>
-    <div class="tool-head">
-      <h1>{cat.label}</h1>
-      <ModeBadge mode="local" />
-    </div>
-    <p class="tool-summary">{cat.blurb}</p>
-    <div class="privacy-note privacy-local" role="note">
-      <Icon name="lock" />
-      <p><strong>Runs in your browser; nothing is uploaded.</strong> Formatting, minifying and comparing all happen on this device. <a href={href('privacy')}>How we check</a></p>
-    </div>
-
-    <section class="fx" data-fx aria-label="Text">
+<AppShell category="text">
+    <section class="fx" data-fx data-sidebar-layout aria-label="Text">
       <header class="fx-top">
         <AppBar part="switch" current="text" />
         <button class="fx-ib fx-side-toggle" type="button" data-toggle-explorer aria-expanded="true" aria-controls="fx-explorer" aria-label="Explorer" title="Show or hide the Explorer"><Icon name="sidebar" /></button>
@@ -96,21 +82,20 @@ const windows = [
       </header>
 
       <div class="fx-body">
-        <aside class="fx-side fx-explorer" id="fx-explorer" aria-label="Explorer">
-          <div class="pane-resizer fx-resize-side" role="separator" aria-orientation="vertical" aria-label="Resize Explorer" aria-controls="fx-explorer" tabindex="0" data-resize-side title="Drag or use arrow keys to resize; double-click to reset"></div>
-          <div class="fx-pane-head">
+        <Sidebar side="left" class="fx-side fx-explorer" id="fx-explorer" aria-label="Explorer">
+          <div slot="header" class="fx-pane-head">
             <input type="checkbox" data-select-all aria-label="Select all files" />
             <span class="fx-pane-title">Explorer</span>
             <span class="fx-note" data-count></span>
           </div>
           <ul class="fx-files" data-files aria-label="Files"></ul>
           <p class="fx-files-empty" data-files-empty>No files yet. Open, drop or paste files.</p>
-          <div class="fx-selbar" data-selbar hidden>
+          <div slot="footer" class="fx-selbar" data-selbar hidden>
             <span data-sel-count></span>
             <button class="fx-btn" type="button" data-sel-compare hidden>Compare</button>
             <button class="fx-ib" type="button" data-sel-clear aria-label="Clear selection" title="Clear selection"><Icon name="xmark" /></button>
           </div>
-        </aside>
+        </Sidebar>
 
         <div class="fx-main">
           <div class="fx-split" data-split-area>
@@ -240,16 +225,14 @@ const windows = [
           </section>
         </div>
 
-        <aside class="fx-side fx-toolbox" id="fx-tools" aria-label="Tools">
-          <div class="pane-resizer fx-resize-tools" role="separator" aria-orientation="vertical" aria-label="Resize Tools" aria-controls="fx-tools" tabindex="0" data-resize-tools title="Drag or use arrow keys to resize; double-click to reset"></div>
-          <div class="fx-pane-head"><span class="fx-pane-title">Tools</span></div>
-          <div class="fx-tools-scroll">
-            <div class="fx-sec">
+        <Sidebar side="right" class="fx-side fx-toolbox" id="fx-tools" aria-label="Tools">
+          <div slot="header" class="fx-pane-head"><span class="fx-pane-title">Tools</span></div>
+            <SidebarSection class="fx-sec">
               <label class="fx-stack"><span class="fx-label">File type</span><select data-type disabled></select></label>
               <p class="fx-side-note" data-type-note></p>
-            </div>
+            </SidebarSection>
 
-            <section class="fx-sec" data-panel="json" aria-labelledby="fx-h-json" hidden>
+            <SidebarSection class="fx-sec" data-panel="json" aria-labelledby="fx-h-json" hidden>
               <h2 class="fx-sec-title" id="fx-h-json">JSON</h2>
               <div class="fx-workflow" data-workflow-hint hidden>
                 <p>This file is a saved workflow.</p>
@@ -269,9 +252,9 @@ const windows = [
                 <button class="fx-btn" type="button" data-act="validate"><Icon name="check" /><span>Validate</span></button>
               </div>
               <p class="fx-json-info"><button class="fx-sb-btn" type="button" data-json-state></button><span data-json-size></span></p>
-            </section>
+            </SidebarSection>
 
-            <section class="fx-sec" data-panel="javascript" aria-labelledby="fx-h-js" hidden>
+            <SidebarSection class="fx-sec" data-panel="javascript" aria-labelledby="fx-h-js" hidden>
               <h2 class="fx-sec-title" id="fx-h-js">JavaScript</h2>
               <label class="fx-check"><input type="checkbox" name="mangle" checked /> Mangle names</label>
               <label class="fx-check"><input type="checkbox" name="keepConsole" /> Keep console</label>
@@ -280,9 +263,9 @@ const windows = [
                 <button class="fx-btn fx-primary" type="button" data-act="minify-js"><Icon name="code" /><span>Minify</span></button>
               </div>
               <p class="fx-side-note">The result opens as a new file; Output shows the size saved and a gzip estimate. Up to 10 MB.</p>
-            </section>
+            </SidebarSection>
 
-            <section class="fx-sec" data-panel="markdown" aria-labelledby="fx-h-md" hidden>
+            <SidebarSection class="fx-sec" data-panel="markdown" aria-labelledby="fx-h-md" hidden>
               <h2 class="fx-sec-title" id="fx-h-md">Markdown</h2>
               <div class="fx-line">
                 <span class="fx-label" id="fx-mdview">View</span>
@@ -295,26 +278,26 @@ const windows = [
               <div class="fx-btns">
                 <button class="fx-btn" type="button" data-md-html><Icon name="code" /><span>Download as HTML</span></button>
               </div>
-            </section>
+            </SidebarSection>
 
-            <section class="fx-sec" data-panel="text" aria-labelledby="fx-h-text" hidden>
+            <SidebarSection class="fx-sec" data-panel="text" aria-labelledby="fx-h-text" hidden>
               <h2 class="fx-sec-title" id="fx-h-text">Text</h2>
               <dl class="fx-counts">
                 <div><dt>Words</dt><dd data-count-words></dd></div>
                 <div><dt>Lines</dt><dd data-count-lines></dd></div>
                 <div><dt>Characters</dt><dd data-count-chars></dd></div>
               </dl>
-            </section>
+            </SidebarSection>
 
-            <section class="fx-sec" aria-labelledby="fx-h-doc">
+            <SidebarSection class="fx-sec" aria-labelledby="fx-h-doc">
               <h2 class="fx-sec-title" id="fx-h-doc">Document</h2>
               <div class="fx-btns">
                 <button class="fx-btn" type="button" data-copy><Icon name="copy" /><span>Copy</span></button>
                 <button class="fx-btn" type="button" data-download title="Download (Ctrl/Cmd+S)"><Icon name="download" /><span>Download</span></button>
               </div>
-            </section>
+            </SidebarSection>
 
-            <details class="fx-sec fx-cmp" data-compare-sec>
+            <SidebarSection as="details" class="fx-sec fx-cmp" data-compare-sec>
               <summary class="fx-sec-title"><span class="fx-chev" aria-hidden="true"></span>Compare</summary>
               <label class="fx-stack"><span class="fx-label">Left</span><select name="cmpA"></select></label>
               <label class="fx-stack"><span class="fx-label">Right</span><select name="cmpB"></select></label>
@@ -324,9 +307,8 @@ const windows = [
                 <button class="fx-btn fx-primary" type="button" data-act="compare"><Icon name="compare" /><span>Compare</span></button>
                 <button class="fx-btn" type="button" data-act="compare-clip"><Icon name="paste" /><span>Compare with clipboard</span></button>
               </div>
-            </details>
-          </div>
-        </aside>
+            </SidebarSection>
+        </Sidebar>
       </div>
 
       <dialog class="fx-confirm" data-del-dialog aria-labelledby="fx-del-title" aria-describedby="fx-del-text">
@@ -342,8 +324,7 @@ const windows = [
         {rowIcons.map((n) => <span data-i={n}><Icon name={n} /></span>)}
       </template>
     </section>
-  </div>
-</Base>
+</AppShell>
 
 <style is:global>
   .fx {
@@ -378,21 +359,12 @@ const windows = [
   }
 
   /* Buttons */
-  .fx-btn, .fx-ib, .fx-sb-btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; flex: none;
-    border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--fg);
-    font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
-  }
-  .fx-btn { height: 30px; padding: 0 0.65rem; }
   .fx-ib { width: 30px; height: 30px; color: var(--muted); }
-  .fx-btn:hover:not(:disabled), .fx-ib:hover:not(:disabled) { background: var(--fx-hover); color: var(--fg); }
-  .fx-btn:disabled, .fx-ib:disabled { opacity: 0.4; cursor: default; }
   .fx-primary { background: var(--accent); color: var(--accent-fg); }
   .fx-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); color: var(--accent-fg); }
   .fx :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 6px; }
 
   /* Top bar */
-  .fx-top { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem 0.4rem 0.75rem; background: var(--app-bar); border-bottom: 1px solid var(--app-line); }
   .fx .segmented span { padding: 0.2rem 0.65rem; border-radius: 7px; font-size: 0.84rem; }
   .fx-top-actions { display: flex; align-items: center; gap: 0.15rem; margin-left: 0.5rem; }
   /* Last status message, muted, between the switcher and the actions. */
@@ -413,30 +385,20 @@ const windows = [
 
   /* Explorer (left), editor, Tools (right); both sidebars sit below the top bar. */
   .fx-body { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; min-height: 0; position: relative; }
-  .fx-side { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--app-side); }
-  .fx-side[hidden] { display: none; }
-  .fx-explorer { grid-column: 1; width: var(--fx-sw, 260px); border-right: 1px solid var(--app-line); }
+  .fx-explorer { grid-column: 1; }
   .fx-main { grid-column: 2; }
-  .fx-toolbox { grid-column: 3; width: var(--fx-tw, 280px); border-left: 1px solid var(--app-line); }
-
-  /* Shared .pane-resizer handles, positioned on the pane edges here. */
-  .fx .fx-resize-side { position: absolute; top: 0; bottom: 0; right: -3px; z-index: 2; margin: 0; }
-  .fx .fx-resize-tools { position: absolute; top: 0; bottom: 0; left: -3px; z-index: 2; margin: 0; }
+  .fx-toolbox { grid-column: 3; }
   .fx-panel { position: relative; }
   .fx .fx-resize-out { position: absolute; left: 0; right: 0; top: -3px; margin: 0; }
 
   /* Tools sidebar: File type on top, the active document's tools, then Document and Compare. */
-  .fx-tools-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 0.75rem 1rem; }
-  .fx-sec { display: grid; gap: 0.55rem; padding: 0.75rem 0; border-top: 1px solid var(--app-line); }
-  .fx-sec:first-child { border-top: 0; padding-top: 0.25rem; }
   .fx-sec[hidden] { display: none; }
-  .fx-sec-title { margin: 0; font-size: 0.8rem; font-weight: 700; }
   .fx-cmp > summary { display: flex; align-items: center; gap: 0.45rem; cursor: pointer; list-style: none; }
   .fx-cmp > summary::-webkit-details-marker { display: none; }
   .fx-cmp[open] > summary { margin-bottom: 0.1rem; }
   .fx-cmp[open] > summary > .fx-chev { transform: rotate(45deg); }
-  .fx-stack { display: grid; gap: 0.3rem; min-width: 0; }
-  .fx-stack select { width: 100%; height: 32px; padding: 0 0.5rem; border-radius: 7px; font-size: 0.86rem; }
+  .fx-stack { display: grid; gap: 6px; min-width: 0; }
+  .fx-stack select { width: 100%; padding: 0 0.5rem; border-radius: 7px; font-size: 0.86rem; }
   .fx-line { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
   .fx-btns { display: flex; flex-wrap: wrap; gap: 0.35rem; }
   .fx-btns .fx-btn:not(.fx-primary) { border-color: var(--app-line); background: var(--surface); }
@@ -452,12 +414,12 @@ const windows = [
   .fx-counts > div { padding: 0.4rem 0.5rem; border-radius: 8px; background: var(--surface); border: 1px solid var(--app-line); min-width: 0; }
   .fx-counts dt { color: var(--muted); font-size: 0.7rem; }
   .fx-counts dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
-  .fx-pane-head { display: flex; align-items: center; gap: 0.5rem; padding: 0.55rem 0.75rem 0.4rem; }
+  .fx-pane-head { display: flex; align-items: center; gap: 0.5rem; }
   .fx-pane-title { margin: 0; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
   .fx-pane-head .fx-note { margin-left: auto; font-size: 0.75rem; }
-  .fx-files { position: relative; list-style: none; margin: 0; padding: 0 0.35rem 0.35rem; overflow-y: auto; flex: 1; min-height: 3rem; }
+  .fx-files { position: relative; list-style: none; margin: 0; padding: 0; min-height: 3rem; }
   .fx-files:empty { display: none; }
-  .fx-files-empty { flex: 1; margin: 0; padding: 0.4rem 0.75rem; color: var(--muted); font-size: 0.8rem; }
+  .fx-files-empty { margin: 0; color: var(--muted); font-size: 0.8rem; }
   .fx-row { display: flex; align-items: center; gap: 0.15rem; padding-left: 0.4rem; border-radius: 6px; }
   .fx-row:hover { background: var(--fx-hover); }
   .fx-row[data-active] { background: var(--fx-sel); }
@@ -474,7 +436,7 @@ const windows = [
   .fx-acts .fx-ib { width: 24px; height: 24px; }
   .fx-acts .fx-ib .icon svg { width: 15px; height: 15px; }
   .fx-rename { flex: 1; min-width: 0; height: 26px; padding: 0 0.4rem; border-radius: 5px; font-size: 0.85rem; }
-  .fx-selbar { display: flex; align-items: center; gap: 0.35rem; margin: 0 0.35rem 0.4rem; padding: 0.2rem 0.2rem 0.2rem 0.6rem; border-radius: 8px; background: var(--fx-sel); font-size: 0.8rem; }
+  .fx-selbar { display: flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.2rem 0.2rem 0.6rem; border-radius: 8px; background: var(--fx-sel); font-size: 0.8rem; }
   .fx-selbar > span { margin-right: auto; color: var(--muted); }
   .fx-selbar .fx-btn { height: 26px; padding: 0 0.55rem; background: var(--surface); border-color: var(--border); }
 
@@ -710,10 +672,9 @@ const windows = [
     .fx-body { grid-template-columns: minmax(0, 1fr); }
     .fx-main { grid-column: 1; }
     /* Sidebars become drawers over the editor: Explorer from the left, Tools from the right. */
-    .fx-side { position: absolute; top: 0; bottom: 0; z-index: 20; width: min(88%, 320px); }
+    .fx .fx-side { position: absolute; top: 0; bottom: 0; z-index: 20; width: min(88%, 320px); }
     .fx-explorer { left: 0; box-shadow: 8px 0 24px rgb(0 0 0 / 0.18); }
     .fx-toolbox { right: 0; box-shadow: -8px 0 24px rgb(0 0 0 / 0.18); }
-    .fx .fx-side > .pane-resizer { display: none; }
   }
   @media (max-width: 760px) {
     .fx-editor[data-md-view='split'] .fx-code { right: 0; bottom: 50%; }

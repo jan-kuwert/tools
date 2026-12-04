@@ -4,6 +4,8 @@
 // Behaviour: src/lib/workflow-builder.ts (steps, library) and src/lib/workflow-app.ts (files, run, results).
 import AppBar from '../../components/AppBar.astro';
 import Icon from '../../components/Icon.astro';
+import Sidebar from '../../components/Sidebar.astro';
+import SidebarSection from '../../components/SidebarSection.astro';
 import Base from '../../layouts/Base.astro';
 import { categories, href } from '../../tools';
 
@@ -15,7 +17,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
     <div class="tool-head"><h1>{cat.label}</h1></div>
     <p class="tool-summary">{cat.blurb}</p>
 
-    <section class="wf" data-workflow-builder aria-label="Workflows">
+    <section class="wf" data-workflow-builder data-sidebar-layout aria-label="Workflows">
       <header class="wf-top">
         <AppBar part="switch" current="workflows" />
         <div class="wf-switch" role="group" aria-label="Mode">
@@ -127,20 +129,20 @@ const cat = categories.find((c) => c.id === 'workflows')!;
           </fieldset>
         </div>
 
-        <aside class="wf-inspector" id="wf-inspector" data-inspector data-only="edit" aria-labelledby="wf-side-title">
-          <div class="wf-tabs">
-            <span class="wf-side-title" id="wf-side-title"><Icon name="edit" />Step settings</span>
+        <Sidebar class="wf-inspector" id="wf-inspector" data-inspector data-only="edit" aria-labelledby="wf-side-title">
+          <div class="wf-tabs" slot="header">
+            <h2 class="wf-side-title" id="wf-side-title"><Icon name="edit" />Step settings</h2>
             <button class="wf-ib" type="button" data-close-inspector aria-label="Hide settings"><Icon name="xmark" /></button>
           </div>
 
           <fieldset class="wf-lock" data-lock>
-            <div class="wf-panel">
+            <SidebarSection>
               <p class="wf-help" data-step-empty>Add a step, or select one in the list, to edit its settings.</p>
-              <div class="wf-editor" data-step-editor hidden>
+              <SidebarSection class="wf-editor" data-step-editor hidden>
                 <div class="wf-step-head"><span class="wf-chip-icon" data-step-icon></span><span class="wf-label" data-step-heading></span></div>
                 <p class="wf-error" id="workflow-step-error" data-step-error hidden></p>
-                <label class="wf-field"><span class="wf-label">Action</span><select data-edit></select></label>
-                <label class="wf-field" data-setting hidden><span class="wf-label" data-label></span></label>
+                <label class="field"><span>Action</span><select data-edit></select></label>
+                <label class="field" data-setting hidden><span data-label></span></label>
                 <p class="wf-help" id="workflow-setting-hint" data-field-hint hidden></p>
                 <p class="wf-note" data-step-note hidden></p>
                 <dl class="wf-facts">
@@ -148,11 +150,11 @@ const cat = categories.find((c) => c.id === 'workflows')!;
                   <div><dt>Runs</dt><dd data-scope></dd></div>
                   <div><dt>Where</dt><dd data-where></dd></div>
                 </dl>
-              </div>
-            </div>
+              </SidebarSection>
+            </SidebarSection>
           </fieldset>
 
-        </aside>
+        </Sidebar>
       </div>
 
       <footer class="wf-status">
@@ -254,16 +256,8 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-lock { display: contents; }
   .wf select, .wf input[type='text'], .wf input[type='number'], .wf input[type='search'] { height: 30px; padding: 0 0.45rem; border-radius: 7px; font-size: 0.84rem; min-width: 0; }
 
-  .wf-btn, .wf-ib {
-    display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; flex: none;
-    border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--fg);
-    font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
-  }
-  .wf-btn { height: 30px; padding: 0 0.65rem; }
   .wf-ib { width: 28px; height: 28px; padding: 0; color: var(--muted); }
   .wf-ib .icon svg { width: 15px; height: 15px; }
-  .wf-btn:hover:not(:disabled), .wf-ib:hover:not(:disabled) { background: var(--app-hover); color: var(--fg); }
-  .wf-btn:disabled, .wf-ib:disabled { opacity: 0.4; cursor: default; }
   .wf-btn[aria-expanded='true'] { background: var(--app-selected); color: var(--accent); }
   .wf-primary { background: var(--accent); color: var(--accent-fg); }
   .wf-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); color: var(--accent-fg); }
@@ -273,7 +267,6 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-help { margin: 0; color: var(--muted); font-size: 0.78rem; }
   .wf-grow { flex: 1; }
 
-  .wf-top { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem 0.4rem 0.75rem; background: var(--app-bar); border-bottom: 1px solid var(--app-line); flex-wrap: wrap; }
   .wf[data-view='edit'] [data-only='run'], .wf[data-view='run'] [data-only='edit'] { display: none !important; }
   .wf-group { display: contents; }
   .wf-switch { display: inline-flex; flex: none; padding: 3px; margin-left: 0.4rem; border: 1px solid var(--app-line); border-radius: 10px; background: var(--app-side); }
@@ -286,7 +279,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-sep { width: 1px; height: 18px; margin: 0 0.35rem; background: var(--app-line); }
   .wf-acts .wf-primary { margin: 0 0.3rem; }
   .wf-btn.wf-icon { width: 30px; padding: 0; }
-  @media (min-width: 761px) { [data-toggle-inspector], [data-close-inspector] { display: none; } }
+  @media (min-width: 861px) { [data-toggle-inspector], [data-close-inspector] { display: none; } }
 
   .wf-menu {
     position: fixed; inset: auto; margin: 0; width: min(19rem, calc(100vw - 16px)); max-height: min(70dvh, 28rem); overflow-y: auto; padding: 0.35rem;
@@ -405,22 +398,12 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-status > span:first-child { white-space: nowrap; }
   .wf-msg { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  .wf-inspector { width: 310px; min-height: 0; overflow-y: auto; background: var(--app-side); border-left: 1px solid var(--app-line); }
-  .wf-tabs { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 0.2rem; padding: 0.45rem 0.5rem; background: var(--app-side); border-bottom: 1px solid var(--app-line); }
-  .wf-side-title { display: inline-flex; align-items: center; gap: 0.4rem; height: 30px; padding: 0 0.3rem; font-weight: 700; font-size: 0.86rem; }
+  .wf-tabs { display: flex; align-items: center; gap: var(--sidebar-gap); }
+  .wf-side-title { display: inline-flex; align-items: center; gap: 0.4rem; }
   .wf-side-title .icon { color: var(--accent); }
-  .wf-tab { display: inline-flex; align-items: center; gap: 0.4rem; height: 30px; padding: 0 0.7rem; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; }
-  .wf-tab:hover { background: var(--app-hover); color: var(--fg); }
-  .wf-tab[aria-selected='true'] { background: var(--app-selected); color: var(--fg); }
-  .wf-tab[aria-selected='true'] .icon { color: var(--accent); }
   .wf-tabs .wf-ib { margin-left: auto; }
-  .wf-badge { min-width: 1.2rem; padding: 0 0.3rem; border-radius: 1rem; background: var(--accent); color: var(--accent-fg); font-size: 0.7rem; line-height: 1.2rem; text-align: center; }
-  .wf-panel { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.75rem 0.75rem 1rem; }
-  .wf-editor { display: flex; flex-direction: column; gap: 0.6rem; }
   .wf-step-head { display: flex; align-items: center; gap: 0.5rem; }
   .wf-chip-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in srgb, var(--module-color) 14%, var(--surface)); color: var(--module-color); }
-  .wf-field { display: grid; gap: 0.25rem; min-width: 0; }
-  .wf-field input, .wf-field select { width: 100%; }
   .wf-facts { display: grid; gap: 0.35rem; margin: 0.2rem 0 0; padding: 0.6rem 0 0; border-top: 1px solid var(--app-line); font-size: 0.8rem; }
   .wf-facts div { display: grid; grid-template-columns: 4.2rem 1fr; gap: 0.5rem; }
   .wf-facts dt { color: var(--muted); }
@@ -429,7 +412,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
 
   .wf-sub-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 30px; margin-top: 0.3rem; }
   .wf-results { display: grid; gap: 0.4rem; }
-  .wf-result-list { list-style: none; margin: 0; padding: 0; display: grid; max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--app-line); border-radius: 8px; background: var(--surface); overflow: hidden; }
+  .wf-result-list { list-style: none; margin: 0; padding: 0; display: grid; max-height: 22rem; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--app-line); border-radius: 8px; background: var(--surface); }
   .wf-result-list:empty { display: none; }
   .wf-out { display: flex; align-items: center; gap: 0.5rem; min-width: 0; padding: 0.2rem 0.25rem 0.2rem 0.5rem; }
   .wf-out + .wf-out { border-top: 1px solid color-mix(in srgb, var(--app-line) 60%, transparent); }
@@ -481,7 +464,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-warn-list { margin: 0; padding-left: 1.1rem; color: var(--error); font-size: 0.9rem; display: grid; gap: 0.3rem; overflow-wrap: anywhere; }
   .wf-dlg-acts { display: flex; gap: 0.5rem; justify-content: flex-end; }
 
-  @media (max-width: 760px) {
+  @media (max-width: 860px) {
     .wf { height: clamp(520px, calc(100dvh - 2rem), 900px); }
     .wf-acts .wf-btn > span:not(.icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .wf-acts .wf-btn { width: 32px; padding: 0; }
@@ -491,7 +474,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
     .wf-acts { order: 1; flex-basis: 100%; margin-left: 0; }
     .wf-sep { margin: 0 0.15rem; }
     .wf-body { grid-template-columns: minmax(0, 1fr); }
-    .wf-inspector { position: absolute; inset: 0 0 0 auto; z-index: 20; width: min(92%, 340px); box-shadow: -8px 0 24px rgb(0 0 0 / 0.18); }
+    .wf-inspector { position: absolute; inset: 0 0 0 auto; z-index: 20; width: min(92%, var(--sidebar-width)); box-shadow: -8px 0 24px rgb(0 0 0 / 0.18); }
     .wf-canvas { padding: 1rem 0.75rem 1.5rem; }
     .wf-row-acts { opacity: 1; }
     .wf-step { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 0.6rem; row-gap: 0.1rem; }

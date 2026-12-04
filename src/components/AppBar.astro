@@ -112,7 +112,7 @@ const cat = categories.find((c) => c.id === current)!;
     });
     const count = outputs.querySelector<HTMLElement>('[data-ab-count]')!;
     addEventListener('message', (e) => {
-      if (e.origin !== location.origin || e.data?.type !== 'tools:outputs') return;
+      if (e.origin !== location.origin || e.source !== parent || e.data?.type !== 'tools:outputs') return;
       const n = Number(e.data.count) || 0;
       count.hidden = !n;
       count.textContent = String(n);

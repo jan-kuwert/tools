@@ -32,6 +32,15 @@ test('parseColor reads CSS colour syntaxes and rejects translucent ones', () => 
   assert.equal(parseColor('var(--x)'), null);
 });
 
+test('CSS numbers clamp and round like CSS without accepting malformed decimals', () => {
+  assert.deepEqual(parseColor('rgb(50% 50% 50%)'), [128, 128, 128]);
+  assert.deepEqual(parseColor('rgb(-10 +20 3e2)'), [0, 20, 255]);
+  assert.deepEqual(parseColor('hsl(-120deg 100% 50%)'), [0, 0, 255]);
+  assert.deepEqual(parseColor('hsl(480 200% 50%)'), [0, 255, 0]);
+  assert.deepEqual(parseColor('hsl(0 100% 200%)'), [255, 255, 255]);
+  for (const value of ['rgb(1..2 0 0)', 'rgb(. 0 0)', 'hsl(1..2 100% 50%)', 'rgb(0 0 0 / 1..2)']) assert.equal(parseColor(value), null);
+});
+
 test('RGB and HSL notations map back to the same colour for every 8-bit grey and a hue sweep', () => {
   const samples = [];
   for (let v = 0; v < 256; v += 5) samples.push(toHex([v, v, v]), toHex([v, 255 - v, (v * 7) % 256]), toHex([(v * 3) % 256, v, 128]));
@@ -56,4 +65,15 @@ test('parseCssColors finds light and dark values in light-dark(), dark selectors
   assert.equal(p.hasDark, true);
   assert.deepEqual(p.skipped.sort(), ['alias', 'glass']);
   assert.equal(paletteCss(['fg'], p.light, p.dark, true), ':root {\n  color-scheme: light dark;\n  --fg: light-dark(#111111, #eeeeee);\n}\n');
+});
+
+test('CSS custom property names do not collide with object prototypes', () => {
+  const p = parseCssColors(':root { --__proto__: #123; --constructor: #456; --toString: #789; }');
+  for (const values of [p.light, p.dark]) {
+    assert.equal(values.__proto__, '#112233');
+    assert.equal(values.constructor, '#445566');
+    assert.equal(values.toString, '#778899');
+    assert.equal(Object.getPrototypeOf(values), Object.prototype);
+  }
+  assert.ok(paletteCss(p.names, p.light, p.dark, false).includes('--__proto__: #112233;'));
 });

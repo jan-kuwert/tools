@@ -1,0 +1,38 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+interface Props extends HTMLAttributes<'aside'> {
+  id: string;
+  side?: 'left' | 'right';
+}
+const { id, side = 'right', class: className, ...attrs } = Astro.props;
+const label = attrs['aria-label'] ?? id.replaceAll('-', ' ');
+---
+<aside {...attrs} id={id} class:list={['app-sidebar', className]} data-app-sidebar data-side={side}>
+  <div class="pane-resizer sidebar-resizer" data-sidebar-resizer role="separator" aria-orientation="vertical" aria-label={`Resize ${label}`} aria-controls={id} tabindex="0" title="Drag or use arrow keys to resize; double-click to reset"></div>
+  {Astro.slots.has('header') && <header class="sidebar-header"><slot name="header" /></header>}
+  <div class="sidebar-scroll"><slot /></div>
+  {Astro.slots.has('footer') && <footer class="sidebar-footer"><slot name="footer" /></footer>}
+</aside>
+
+<script>
+  import { resizable } from '../lib/resize';
+
+  for (const sidebar of document.querySelectorAll<HTMLElement>('[data-app-sidebar]')) {
+    const root = sidebar.closest<HTMLElement>('[data-sidebar-layout]')!;
+    const left = sidebar.dataset.side === 'left';
+    const width = Number.parseFloat(getComputedStyle(sidebar).getPropertyValue('--sidebar-width'));
+    const columns = root.querySelectorAll('[data-app-sidebar]').length + 1;
+    resizable(sidebar.querySelector<HTMLElement>('[data-sidebar-resizer]')!, {
+      key: `sidebar:${sidebar.id}`,
+      min: () => 240,
+      max: () => Math.max(240, Math.min(480, Math.floor(root.clientWidth / columns))),
+      initial: width,
+      apply: (px) => root.style.setProperty(left ? '--sidebar-left' : '--sidebar-right', `${px}px`),
+      fromPointer: (event, start) => start.size + (event.clientX - start.x) * (left ? 1 : -1),
+      growKey: left ? 'ArrowRight' : 'ArrowLeft',
+      shrinkKey: left ? 'ArrowLeft' : 'ArrowRight',
+      container: root,
+    });
+  }
+</script>

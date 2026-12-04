@@ -98,8 +98,25 @@ test('tracking events say where each file is and which selected files it came fr
     ['at', [1], 0, 'running'], ['at', [1], 1, 'waiting'],
     ['failure', [2]],
     ['at', [0, 1], 1, 'running'], ['left', [0, 1]],
+    ['at', [3], 2, 'waiting'],
     ['at', [3], 2, 'running'], ['success', 'all.pdf', 3, [0, 1]],
   ]);
+});
+
+test('cancellation between split branches retains the unfinished input origin', async () => {
+  const controller = new AbortController();
+  const live = new Map(), finished = [];
+  const file = name => new File(['pdf'], name, { type: 'application/pdf' });
+  const workflow = { ...example, input: 'pdf', steps: [{ action: 'splitPdf', value: 'each' }, { action: 'rotatePdf' }] };
+  await assert.rejects(executeWorkflow([file('input.pdf')], workflow, controller.signal, {
+    progress() {}, failure() { assert.fail('Unexpected workflow failure'); },
+    at(items) { for (const item of items) live.set(item.id, item); },
+    left(ids) { ids.forEach(id => live.delete(id)); },
+    success(output, _source, item) { finished.push(output.name); live.delete(item.id); controller.abort(); },
+  }, async () => 'pdf', async (files, step) => step.action === 'splitPdf'
+    ? [file('first.pdf'), file('second.pdf')] : files), { name: 'AbortError' });
+  assert.deepEqual(finished, ['first.pdf']);
+  assert.deepEqual([...live.values()].map(item => [item.name, item.origin]), [['second.pdf', [0]]]);
 });
 
 test('every edge in the chain is checked, including the first', () => {

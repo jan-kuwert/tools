@@ -25,14 +25,17 @@ export const parseColor = (raw: string): RGB | null => {
     const h = hex[1].length <= 4 ? [...hex[1]].map((c) => c + c).join('') : hex[1];
     return h.length === 8 && h.slice(6) !== 'ff' ? null : parseHex(h.slice(0, 6));
   }
-  const num = '([\\d.]+%?)';
+  const num = '([+-]?(?:\\d*\\.\\d+|\\d+\\.?\\d*)(?:e[+-]?\\d+)?%?)';
   const rgb = new RegExp(`^rgba?\\(\\s*${num}[\\s,]+${num}[\\s,]+${num}\\s*(?:[,/]\\s*${num}\\s*)?\\)$`).exec(s);
   if (rgb) {
     if (!opaque(rgb[4])) return null;
-    return rgb.slice(1, 4).map((v) => clamp255(v.endsWith('%') ? parseFloat(v) * 2.55 : parseFloat(v))) as RGB;
+    return rgb.slice(1, 4).map((v) => clamp255(v.endsWith('%') ? parseFloat(v) * 255 / 100 : parseFloat(v))) as RGB;
   }
-  const hsl = new RegExp(`^hsla?\\(\\s*([\\d.]+)(?:deg)?[\\s,]+([\\d.]+)%[\\s,]+([\\d.]+)%\\s*(?:[,/]\\s*${num}\\s*)?\\)$`).exec(s);
-  if (hsl) return opaque(hsl[4]) ? hslToRgb(parseFloat(hsl[1]) % 360, parseFloat(hsl[2]) / 100, parseFloat(hsl[3]) / 100) : null;
+  const hsl = new RegExp(`^hsla?\\(\\s*${num}(?:deg)?[\\s,]+${num}[\\s,]+${num}\\s*(?:[,/]\\s*${num}\\s*)?\\)$`).exec(s);
+  if (hsl && !hsl[1].endsWith('%') && hsl[2].endsWith('%') && hsl[3].endsWith('%') && Number.isFinite(Number(hsl[1]))) {
+    const [sat, light] = hsl.slice(2, 4).map((v) => Math.min(1, Math.max(0, parseFloat(v) / 100)));
+    return opaque(hsl[4]) ? hslToRgb((Number(hsl[1]) % 360 + 360) % 360, sat, light) : null;
+  }
   return null;
 };
 
@@ -188,8 +191,8 @@ export function parseCssColors(css: string): ImportedPalette {
   blocks.push([text, false]);
 
   const names: string[] = [];
-  const base: Record<string, [string, string]> = {};
-  const darkOnly: Record<string, string> = {};
+  const base: Record<string, [string, string]> = Object.create(null);
+  const darkOnly: Record<string, string> = Object.create(null);
   const skipped = new Set<string>();
   for (const [chunk, inDarkMedia] of blocks) {
     for (const [, selector, body] of chunk.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
@@ -211,11 +214,7 @@ export function parseCssColors(css: string): ImportedPalette {
       }
     }
   }
-  const light: Record<string, string> = {};
-  const dark: Record<string, string> = {};
-  for (const n of names) {
-    light[n] = base[n]?.[0] ?? darkOnly[n];
-    dark[n] = darkOnly[n] ?? base[n][1];
-  }
+  const light = Object.fromEntries(names.map((n) => [n, base[n]?.[0] ?? darkOnly[n]]));
+  const dark = Object.fromEntries(names.map((n) => [n, darkOnly[n] ?? base[n][1]]));
   return { names, light, dark, hasDark: names.some((n) => light[n] !== dark[n]), skipped: [...skipped] };
 }

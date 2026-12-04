@@ -1,0 +1,25 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from './Icon.astro';
+import ModeBadge from './ModeBadge.astro';
+import { categories, href, type Category } from '../tools';
+
+interface Props { category: Category }
+const { category } = Astro.props;
+const app = categories.find((c) => c.id === category)!;
+---
+<Base title={`${app.label} · Tools`} description={app.blurb}>
+  <div class="tool-shell" data-wide>
+    <div class="crumbs"><a href={href()}>All tools</a> / <a href={`${href()}#${category}`}>{app.label}</a></div>
+    <div class="tool-head">
+      <h1>{app.label}</h1>
+      <ModeBadge mode="local" />
+    </div>
+    <p class="tool-summary">{app.blurb}</p>
+    <div class="privacy-note privacy-local" role="note">
+      <Icon name="lock" />
+      <p><strong>Runs in your browser; nothing is uploaded.</strong> <a href={href('privacy')}>How we check</a></p>
+    </div>
+    <slot />
+  </div>
+</Base>

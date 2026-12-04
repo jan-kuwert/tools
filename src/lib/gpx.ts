@@ -330,8 +330,9 @@ export function stats(t: Track, f: Flat = flatten(t)): Stats {
   let maxSpeed = 0;
   let segStart = 0;
   let w = 0;
+  let from = -1;
   for (let i = 0; i < pts.length; i++) {
-    if (brk[i]) (segStart = i), (w = i);
+    if (brk[i]) (segStart = i), (w = i), (from = -1);
     const a = pts[i - 1];
     const b = pts[i];
     if (i > segStart && a.time !== undefined && b.time !== undefined && b.time > a.time) {
@@ -340,10 +341,11 @@ export function stats(t: Track, f: Flat = flatten(t)): Stats {
       if (d / dt >= MOVING) (moving += dt), (movingDist += d);
     }
     if (b.time === undefined) continue;
-    // Slide the window start forward while the window would still span ≥ 10 s.
-    while (w < i && (pts[w].time === undefined || b.time - (pts[w + 1].time ?? -Infinity) >= 10_000)) w++;
-    const tw = pts[w].time;
-    if (tw !== undefined && b.time - tw >= 10_000) maxSpeed = Math.max(maxSpeed, (dist[i] - dist[w]) / ((b.time - tw) / 1000));
+    while (w < i && (pts[w].time === undefined || b.time - pts[w].time! >= 10_000)) {
+      if (pts[w].time !== undefined) from = w;
+      w++;
+    }
+    if (from >= 0 && b.time - pts[from].time! >= 10_000) maxSpeed = Math.max(maxSpeed, (dist[i] - dist[from]) / ((b.time - pts[from].time!) / 1000));
   }
   if (range) {
     s.moving = moving * 1000;

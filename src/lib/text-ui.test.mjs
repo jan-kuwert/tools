@@ -42,7 +42,7 @@ function fixture() {
     downloadBlob(blob, name) { context.downloaded = { blob, name }; },
   });
   panes.forEach((p) => { p.el.hasAttribute = () => context.leader === p; });
-  for (const name of ['byId', 'cur', 'curText', 'sync', 'blobOf', 'leads', 'usePane', 'withPane', 'scheduleMd', 'compare', 'applyMode']) {
+  for (const name of ['byId', 'cur', 'curText', 'sync', 'blobOf', 'leads', 'usePane', 'withPane', 'syncHl', 'refreshHl', 'scheduleMd', 'compare', 'applyMode']) {
     const node = named(name);
     const text = ts.isFunctionDeclaration(node) ? node.getText(source) : `var ${node.getText(source)};`;
     // Control only the module-loading boundary; execute the production scheduling logic unchanged.
@@ -67,6 +67,34 @@ test('Explorer downloads synchronize both pane buffers before constructing a blo
   assert.equal(items[0].text, 'edited 1');
   assert.equal(items[1].text, 'edited 2');
   assert.equal(context.pane, panes[0]);
+});
+
+test('delayed highlighting paints the originating pane after focus changes', () => {
+  const { context, items, panes, fire } = fixture();
+  context.HL_MAX = 300 * 1024;
+  context.$p = () => ({ textContent: '' });
+  context.hl = { highlight: (text, type) => `${type}:${text}` };
+  for (const p of panes) {
+    p.code.hidden = false;
+    p.code.toggleAttribute = () => {};
+    p.hlCode.style = {};
+    p.ta.scrollTop = p.ta.scrollLeft = 0;
+  }
+  items[0].type = 'json';
+  panes[0].ta.value = 'x'.repeat(20_000);
+  context.refreshHl();
+  const timer = context.synTimer;
+  context.usePane(panes[1]);
+  fire(timer);
+  assert.equal(panes[0].hlCode.innerHTML, `json:${panes[0].ta.value}\n`);
+  assert.equal(panes[1].hlCode.innerHTML, undefined);
+  assert.equal(context.pane, panes[1]);
+});
+
+test('NUL bytes beyond the preview prefix keep a file out of the text editor', async () => {
+  const decodeText = new Function('sniff', `${javascript(named('decodeText').getText(source))}; return decodeText;`)(async () => 'unknown');
+  assert.equal(await decodeText(new Blob(['x'.repeat(8192), '\0']), 10_000), null);
+  assert.equal(await decodeText(new Blob(['ordinary text']), 10_000), 'ordinary text');
 });
 
 test('Markdown timers render their own panes without cancelling each other', async () => {

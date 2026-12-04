@@ -139,7 +139,7 @@ export function initGpxApp(): void {
     profile: $<HTMLButtonElement>('[data-toggle="profile"]'),
     hr: $<HTMLButtonElement>('[data-toggle="hr"]'),
   };
-  const insp = $('[data-insp]');
+  const insp = $('[data-insp] .sidebar-scroll');
   const nameInput = $<HTMLInputElement>('[data-name]');
   const typeInput = $<HTMLInputElement>('[data-type]');
   const statsList = $('[data-stats]');

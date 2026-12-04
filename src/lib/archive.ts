@@ -57,7 +57,10 @@ export async function createZip(files: ArchiveFile[], level: 0 | 1 | 5 | 6 | 9, 
     try {
       for (const [name, { data, mtime }] of inputs) {
         const entry = level === 0 ? new ZipPassThrough(name) : data.length < 160_000 ? new ZipDeflate(name, { level }) : new AsyncZipDeflate(name, { level });
-        entry.mtime = mtime;
+        const date = new Date(mtime);
+        const year = date.getFullYear();
+        if (year < 1980 || year > 2099) date.setFullYear(Math.max(1980, Math.min(2099, year)));
+        entry.mtime = date;
         zipper.add(entry);
         entry.push(data, true);
       }

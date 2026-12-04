@@ -5,6 +5,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import wave
 from io import BytesIO
@@ -15,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app import main
+from app import audio, main
 
 URL = "/v1/audio/convert"
 RATE = 44100
@@ -121,6 +122,25 @@ def test_cors_preflight(client):
     assert r.headers["access-control-allow-origin"] == "https://allowed.example"
 
 
+@pytest.mark.parametrize("audio_duration,container_duration,expected", [
+    ("1.0", "9.0", 1.0),
+    (None, "9.0", 9.0),
+    ("1.0", None, 1.0),
+])
+def test_probes_audio_stream_duration(monkeypatch, audio_duration, container_duration, expected):
+    async def probe(*args):
+        return json.dumps({
+            "streams": [
+                {"index": 0, "codec_type": "video", "codec_name": "png", "disposition": {"attached_pic": 1}},
+                {"index": 1, "codec_type": "audio", "duration": audio_duration},
+            ],
+            "format": {"duration": container_duration},
+        }).encode()
+
+    monkeypatch.setattr(audio, "run", probe)
+    assert asyncio.run(audio.probe("unused")) == (expected, 0)
+
+
 @needs_ffmpeg
 @pytest.mark.parametrize("fmt,codec,media_type", [
     ("m4a", "aac", "audio/mp4"),
@@ -176,11 +196,17 @@ def test_rejects_end_beyond_duration(client, scratch):
     assert list(scratch.iterdir()) == []
 
 
-@needs_ffmpeg
-def test_timeout_kills_ffmpeg_and_cleans_up(client, scratch, monkeypatch):
+def test_timeout_kills_conversion_and_cleans_up(client, scratch, monkeypatch):
+    processes = []
+    create_subprocess = asyncio.create_subprocess_exec
+
+    async def hanging_process(*args, **kwargs):
+        proc = await create_subprocess(sys.executable, "-c", "import time; time.sleep(60)", **kwargs)
+        processes.append(proc)
+        return proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", hanging_process)
     monkeypatch.setattr(main, "DEADLINE_S", 0.25)
-    assert post(client, sine_wav(300), format="opus").status_code == 504  # encoding takes ~1 s
+    assert post(client, sine_wav(0.1), format="opus").status_code == 504
     assert list(scratch.iterdir()) == []
-    if os.path.isdir("/proc"):
-        comms = [open(f"/proc/{p}/comm").read().strip() for p in os.listdir("/proc") if p.isdigit()]
-        assert "ffmpeg" not in comms
+    assert processes and all(p.returncode is not None for p in processes)
