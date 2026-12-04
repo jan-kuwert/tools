@@ -149,7 +149,7 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
           <button class="ie-tool" type="button" data-crop-apply disabled title="Crop to selection (Enter)"><Icon name="crop" /><span>Crop</span></button>
           <button class="ie-tool" type="button" data-cut disabled title="Cut out selection: make it transparent (Delete)"><Icon name="scissor" /><span>Cut out</span></button>
           <button class="ie-tool" type="button" data-needs-image data-meta-open title="Edit metadata: date, location, camera and more"><Icon name="tag" /><span>Metadata</span></button>
-          <button class="ie-tool ie-cloud" type="button" data-remove-bg data-needs-image disabled aria-label="Remove background" title={bgTip} data-ready={cloudReady || undefined}><Icon name="cloud" /><span>Remove background</span></button>
+          <button class="ie-tool" type="button" data-remove-bg data-needs-image disabled aria-label="Remove background" title={bgTip}><Icon name="cloud" /><span>Remove background</span></button>
         </div>
       </SidebarSection>
       <SidebarSection as="fieldset">
