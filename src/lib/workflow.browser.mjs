@@ -21,18 +21,21 @@ export default async function checkWorkflow() {
     input.dispatchEvent(new Event('change'));
   }
   add('resize');
-  const width = q('[data-steps] input');
+  const width = q('[data-setting] input');
   width.value = '24';
   width.dispatchEvent(new Event('input'));
+  assert(q('[data-steps] [data-action-title]').textContent.endsWith('24'), 'Step row should show its setting');
   add('rotate');
   add('toPdf');
   const choices = [...q('[data-next]').options].map(o => o.value);
   assert(choices.includes('rotatePdf') && choices.includes('splitPdf') && !choices.includes('resize'), 'Next actions should follow the PDF output');
   add('rotatePdf');
-  assert(!q('[data-dependency]:not([hidden])').hidden, 'Locked conversion should explain its dependency');
+  q('[data-steps] li:nth-child(3) [data-select]').click();
+  assert(!q('[data-dependency]').hidden && q('[data-steps] li:nth-child(3) [data-remove]').disabled, 'Locked conversion should explain its dependency');
   choose('[data-json]', [new File(['{'], 'bad.json')]);
   await wait(() => q('[data-notice]').textContent.includes('not valid JSON'));
-  assert(q('[data-count]').textContent === '4' && q('[data-steps] input').value === '24', 'Bad imports must preserve the draft');
+  q('[data-steps] li:nth-child(1) [data-select]').click();
+  assert(q('[data-steps]').children.length === 4 && q('[data-setting] input').value === '24', 'Bad imports must preserve the draft');
 
   const canvas = Object.assign(document.createElement('canvas'), { width: 8, height: 4 });
   const png = await new Promise(resolve => canvas.toBlob(resolve));

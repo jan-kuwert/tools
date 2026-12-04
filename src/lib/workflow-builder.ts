@@ -24,10 +24,17 @@ const newStep = (action: ActionId): Step => {
   const field = actions[action].field;
   return field ? { action, value: field.initial } : { action };
 };
+const title = (step: Step) => {
+  const { label } = actions[step.action];
+  return step.value === undefined ? label : `${label} · ${step.value}`;
+};
 const query = <T extends HTMLElement>(root: ParentNode, key: string) => root.querySelector<T>(`[data-${key}]`)!;
 
-export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } {
-  const root = document.querySelector<HTMLFieldSetElement>('[data-workflow-builder]')!;
+export type Panel = 'step' | 'files';
+type Focus = 'row' | 'edit' | 'setting';
+
+export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; showPanel(name: Panel): void } {
+  const root = document.querySelector<HTMLElement>('[data-workflow-builder]')!;
   const el = <T extends HTMLElement>(key: string) => query<T>(root, key);
   const name = el<HTMLInputElement>('name');
   const category = el<HTMLSelectElement>('category');
@@ -36,24 +43,68 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } 
   const template = el<HTMLTemplateElement>('row');
   const next = el<HTMLSelectElement>('next');
   const search = el<HTMLInputElement>('search');
+  const edit = el<HTMLSelectElement>('edit');
+  const setting = el('setting');
   const modules = new Map(Array.from(root.querySelectorAll<HTMLTemplateElement>('template[data-module]'), t => [t.dataset.module!, t]));
-  const library = el<HTMLSelectElement>('saved');
+  const icon = (n: string) => root.querySelector<HTMLTemplateElement>(`template[data-icon="${n}"]`)!.content.cloneNode(true);
+  const savedList = el<HTMLUListElement>('saved');
+  const menu = root.querySelector<HTMLElement>('#wf-library')!;
+  const menuButton = el<HTMLButtonElement>('library-btn');
   const importer = el<HTMLInputElement>('json');
+  const inspector = el('inspector');
+  const toggleInspector = el<HTMLButtonElement>('toggle-inspector');
+  const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tab]'));
+  const panels = Array.from(root.querySelectorAll<HTMLElement>('[data-panel]'));
+  const compact = matchMedia('(max-width: 760px)');
   const message = (text: string) => { el('notice').textContent = text; };
   const report = (error: unknown) => message(error instanceof Error ? error.message : 'The workflow could not be opened.');
 
   let steps: Step[] = [];
-  let expanded: Step | undefined;
+  let selected: Step | undefined;
   let group = inputGroups[0];
   let startingType = group.value;
   let finalType = startingType;
   let busy = false;
   let reading = false;
-  const lock = () => { root.disabled = busy || reading; };
+  const lock = () => {
+    for (const f of root.querySelectorAll<HTMLFieldSetElement | HTMLButtonElement>('[data-lock]')) f.disabled = busy || reading;
+  };
   const recipe = (): Recipe => {
     if (reading) throw new Error('Wait for the workflow import to finish.');
     return parseRecipe({ version: 1, name: name.value.trim() || 'Untitled workflow', input: startingType, steps });
   };
+
+  /** On wide screens the sidebar is always shown; on narrow ones it is a drawer. */
+  function setInspector(open: boolean) {
+    inspector.hidden = compact.matches && !open;
+    toggleInspector.setAttribute('aria-expanded', String(!inspector.hidden));
+  }
+  function showPanel(panel: Panel, reveal = true) {
+    for (const tab of tabs) {
+      const on = tab.dataset.tab === panel;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+    }
+    for (const p of panels) p.hidden = p.dataset.panel !== panel;
+    if (reveal) setInspector(true);
+  }
+  tabs.forEach((tab, i) => {
+    tab.onclick = () => showPanel(tab.dataset.tab as Panel);
+    tab.onkeydown = e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const other = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      showPanel(other.dataset.tab as Panel);
+      other.focus();
+    };
+  });
+  toggleInspector.onclick = () => setInspector(!!inspector.hidden);
+  el('close-inspector').onclick = () => { setInspector(false); toggleInspector.focus(); };
+  compact.addEventListener('change', () => setInspector(false));
+  inspector.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && compact.matches) { setInspector(false); toggleInspector.focus(); }
+  });
+  setInspector(false);
+
   const fillActions = (select: HTMLSelectElement, ids: ActionId[]) => {
     const groups = new Map<string, HTMLOptGroupElement>();
     for (const id of ids) {
@@ -83,9 +134,8 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } 
     next.disabled = el<HTMLButtonElement>('add').disabled = maxed || noMatches;
   }
 
-  function render(focusStep?: number, focusSetting = false) {
-    if (focusStep !== undefined) expanded = steps[focusStep];
-    list.replaceChildren();
+  function render(focus?: Focus) {
+    if (selected && !steps.includes(selected)) selected = undefined;
     const picker = document.querySelector<HTMLInputElement>('[data-input]');
     if (picker) picker.accept = fileAccept(startingType);
     category.replaceChildren(...inputGroups.map(g => {
@@ -103,123 +153,48 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } 
     kind.disabled = kind.options.length === 1;
     el('kind-hint').hidden = !steps.length;
     el('empty').hidden = !!steps.length;
-    el('count').textContent = String(steps.length);
+
+    list.replaceChildren();
+    const inputs: string[] = [];
     let input = startingType;
     steps.forEach((step, i) => {
       const row = template.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
       const part = <T extends HTMLElement>(key: string) => query<T>(row, key);
       const spec = actions[step.action];
       const before = input;
-      const preservesSuffix = (candidate: Step) => fits(outputType(before, candidate), steps, i + 1);
+      inputs.push(before);
       input = outputType(before, step);
       const module = modules.get(spec.module)!;
-      part('module-icon').append(module.content.cloneNode(true));
       row.style.setProperty('--module-color', `var(--c-${spec.module})`);
-      part('number').textContent = `Step ${i + 1} · ${module.dataset.title}`;
-      const summary = part<HTMLButtonElement>('toggle');
-      const body = part('body');
-      body.id = `workflow-step-${i + 1}`;
-      summary.setAttribute('aria-controls', body.id);
-      function updateTitle() {
-        part('action-title').textContent = step.value === undefined ? spec.label : `${spec.label} · ${step.value}`;
-      }
-      updateTitle();
-      summary.setAttribute('aria-expanded', String(expanded === step));
-      body.hidden = expanded !== step;
-      summary.onclick = () => {
-        expanded = body.hidden ? step : undefined;
-        for (const [j, sibling] of Array.from(list.children).entries()) {
-          query(sibling, 'body').hidden = expanded !== steps[j];
-          query(sibling, 'toggle').setAttribute('aria-expanded', String(expanded === steps[j]));
-        }
-      };
+      row.toggleAttribute('data-selected', step === selected);
+      part('module-icon').append(module.content.cloneNode(true));
+      part('number').textContent = `${i + 1}.`;
+      part('action-title').textContent = title(step);
+      part('module-name').textContent = module.dataset.title!;
       part('route').textContent = `${typeLabel(before)} → ${typeLabel(input)}`;
-      part('scope').textContent = spec.batch ? 'Runs once on the whole batch.' : 'Runs separately on each file.';
+      part('scope-short').textContent = spec.batch ? 'Whole batch' : 'Each file';
+      const pick = part<HTMLButtonElement>('select');
+      pick.setAttribute('aria-pressed', String(step === selected));
+      pick.onclick = () => {
+        selected = step;
+        render();
+        showPanel('step', compact.matches);
+        if (compact.matches) edit.focus();
+      };
+
       const tip = spec.cloud ? 'Cloud: sends files to a server for this step.' : 'Local: runs on your device.';
-      part('mode-tip').textContent = tip;
-      part('mode').setAttribute('aria-label', tip);
-      part('mode').classList.toggle('is-cloud', !!spec.cloud);
       const badge = part('mode');
+      part('mode-tip').textContent = tip;
+      badge.setAttribute('aria-label', tip);
+      badge.classList.toggle('is-cloud', !!spec.cloud);
       badge.onkeydown = e => {
-        if (e.key === 'Escape') { e.preventDefault(); badge.toggleAttribute('data-dismissed', true); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); badge.toggleAttribute('data-dismissed', true); }
       };
       badge.onpointerenter = badge.onfocus = () => badge.removeAttribute('data-dismissed');
       part('cloud').hidden = !spec.cloud;
       part('device').hidden = !!spec.cloud;
 
-      const edit = part<HTMLSelectElement>('edit');
-      edit.setAttribute('aria-label', `Action for step ${i + 1}`);
-      const replacements = new Map<ActionId, Step>();
-      for (const id of choicesFor(before)) {
-        const first = id === step.action ? step : newStep(id);
-        const candidates = [first, ...(actions[id].field?.options ?? []).map(value => ({ action: id, value }))];
-        const valid = candidates.find(preservesSuffix);
-        if (valid) replacements.set(id, valid);
-      }
-      fillActions(edit, [...replacements.keys()]);
-      edit.value = step.action;
-      edit.onchange = () => {
-        const replacement = replacements.get(edit.value);
-        if (!replacement) { edit.value = step.action; return; }
-        steps[i] = replacement;
-        render(i);
-        message(`Updated step ${i + 1}.`);
-      };
-      if (spec.field) {
-        const { label, options, min, max, initial, hint } = spec.field;
-        const field = part('setting');
-        field.hidden = false;
-        part('label').textContent = label;
-        const control = options ? document.createElement('select') : document.createElement('input');
-        if (control instanceof HTMLSelectElement) {
-          const sections = new Map<string, HTMLOptGroupElement>();
-          options?.forEach(value => {
-            const option = new Option(value, value);
-            option.disabled = !preservesSuffix({ ...step, value });
-            if (step.action !== 'checkType') { control.add(option); return; }
-            const family = inputGroups.find(g => g.formats.some(f => f.label === value));
-            const label = family?.label ?? 'Categories';
-            if (!sections.has(label)) {
-              const section = document.createElement('optgroup');
-              section.label = label; sections.set(label, section); control.append(section);
-            }
-            sections.get(label)!.append(option);
-          });
-        } else if (typeof initial === 'number') {
-          control.type = 'number';
-          control.step = '1';
-          if (min !== undefined) control.min = String(min);
-          if (max !== undefined) control.max = String(max);
-        } else { control.type = 'text'; control.maxLength = 4096; }
-        control.required = true;
-        const restricted = control instanceof HTMLSelectElement && [...control.options].some(o => o.disabled);
-        if (hint || restricted) {
-          const desc = part('field-hint');
-          desc.hidden = false;
-          desc.id = `workflow-setting-hint-${i}`;
-          desc.textContent = [hint, restricted ? 'Some formats are unavailable because later steps need this output.' : ''].filter(Boolean).join(' ');
-          control.setAttribute('aria-describedby', desc.id);
-        }
-        control.value = String(step.value ?? initial);
-        const update = () => {
-          const value = control instanceof HTMLInputElement && control.type === 'number' ? control.valueAsNumber : control.value;
-          if (!preservesSuffix({ ...step, value })) {
-            control.value = String(step.value ?? initial);
-            message('Later steps need the current output format.');
-            return;
-          }
-          const changedType = outputType(before, { ...step, value }) !== outputType(before, step);
-          step.value = value;
-          updateTitle();
-          if (changedType || control instanceof HTMLSelectElement) render(i, true);
-          message(changedType ? `Step ${i + 1} now outputs ${typeLabel(outputType(before, step))}.` : '');
-        };
-        if (control instanceof HTMLSelectElement) control.onchange = update;
-        else control.oninput = update;
-        field.append(control);
-      }
-
-      const reorder = (direction: -1 | 1, key: string) => {
+      const reorder = (direction: -1 | 1, key: 'up' | 'down') => {
         const target = i + direction;
         const button = part<HTMLButtonElement>(key);
         const candidate = [...steps];
@@ -227,9 +202,11 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } 
         if (exists) [candidate[i], candidate[target]] = [candidate[target], candidate[i]];
         button.disabled = !exists || !fits(startingType, candidate);
         button.setAttribute('aria-label', `Move step ${i + 1} ${key}`);
+        button.title = `Move ${key}`;
         button.onclick = () => {
           steps = candidate;
-          render(target);
+          selected = step;
+          render('row');
           message(`Moved ${spec.label} to step ${target + 1}.`);
         };
       };
@@ -237,21 +214,128 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } 
       reorder(1, 'down');
       const remove = part<HTMLButtonElement>('remove');
       remove.disabled = !fits(before, steps, i + 1);
-      part('dependency').hidden = !remove.disabled;
       remove.setAttribute('aria-label', `Remove step ${i + 1}`);
-      if (remove.disabled) remove.title = 'Later steps need this output type. Remove them first.';
+      remove.title = remove.disabled ? 'Later steps need this output type. Remove them first.' : 'Remove step';
       remove.onclick = () => {
         steps.splice(i, 1);
-        render(Math.min(i, steps.length - 1));
+        selected = steps[Math.min(i, steps.length - 1)];
+        render('row');
         message(`Removed ${spec.label}.`);
       };
       list.append(row);
     });
     finalType = input;
+    el('end').hidden = !steps.length;
+    el('output').textContent = typeLabel(finalType);
+    el('summary').textContent = steps.length
+      ? `${steps.length} ${steps.length === 1 ? 'step' : 'steps'} · ${typeLabel(startingType)} → ${typeLabel(finalType)}`
+      : 'No steps yet';
+    renderEditor(inputs);
     updateNext();
-    if (focusStep !== undefined) (list.children[focusStep]?.querySelector<HTMLElement>(
-      focusSetting ? '[data-setting] :is(input, select)' : '[data-edit]',
-    ) ?? next).focus();
+    if (focus) {
+      const row = selected ? list.children[steps.indexOf(selected)] : undefined;
+      const target = focus === 'row' ? row?.querySelector<HTMLElement>('[data-select]')
+        : focus === 'edit' ? edit : setting.querySelector<HTMLElement>('input, select');
+      (target ?? next).focus();
+    }
+  }
+
+  function renderEditor(inputs: string[]) {
+    const i = selected ? steps.indexOf(selected) : -1;
+    el('step-editor').hidden = i < 0;
+    el('step-empty').hidden = i >= 0;
+    setting.hidden = true;
+    setting.querySelector('input, select')?.remove();
+    const hint = el('field-hint');
+    hint.hidden = true;
+    if (i < 0) return;
+    const step = steps[i];
+    const spec = actions[step.action];
+    const before = inputs[i];
+    const module = modules.get(spec.module)!;
+    const preservesSuffix = (candidate: Step) => fits(outputType(before, candidate), steps, i + 1);
+    el('step-editor').style.setProperty('--module-color', `var(--c-${spec.module})`);
+    el('step-icon').replaceChildren(module.content.cloneNode(true));
+    el('step-heading').textContent = `Step ${i + 1} · ${module.dataset.title}`;
+    const describe = () => { el('step-route').textContent = `${typeLabel(before)} → ${typeLabel(outputType(before, step))}`; };
+    describe();
+    el('scope').textContent = spec.batch ? 'Once, on all files together' : 'Separately on each file';
+    const where = el('where');
+    where.textContent = spec.cloud ? 'Cloud · asks before each upload' : 'On your device';
+    where.classList.toggle('is-cloud', !!spec.cloud);
+    el('dependency').hidden = fits(before, steps, i + 1);
+
+    edit.setAttribute('aria-label', `Action for step ${i + 1}`);
+    const replacements = new Map<ActionId, Step>();
+    for (const id of choicesFor(before)) {
+      const first = id === step.action ? step : newStep(id);
+      const candidates = [first, ...(actions[id].field?.options ?? []).map(value => ({ action: id, value }))];
+      const valid = candidates.find(preservesSuffix);
+      if (valid) replacements.set(id, valid);
+    }
+    fillActions(edit, [...replacements.keys()]);
+    edit.value = step.action;
+    edit.onchange = () => {
+      const replacement = replacements.get(edit.value);
+      if (!replacement) { edit.value = step.action; return; }
+      steps[i] = selected = replacement;
+      render('edit');
+      message(`Updated step ${i + 1}.`);
+    };
+
+    if (!spec.field) return;
+    const { label, options, min, max, initial, hint: help } = spec.field;
+    setting.hidden = false;
+    query(setting, 'label').textContent = label;
+    const control = options ? document.createElement('select') : document.createElement('input');
+    if (control instanceof HTMLSelectElement) {
+      const sections = new Map<string, HTMLOptGroupElement>();
+      options?.forEach(value => {
+        const option = new Option(value, value);
+        option.disabled = !preservesSuffix({ ...step, value });
+        if (step.action !== 'checkType') { control.add(option); return; }
+        const family = inputGroups.find(g => g.formats.some(f => f.label === value));
+        const section = family?.label ?? 'Categories';
+        if (!sections.has(section)) {
+          const optgroup = document.createElement('optgroup');
+          optgroup.label = section; sections.set(section, optgroup); control.append(optgroup);
+        }
+        sections.get(section)!.append(option);
+      });
+    } else if (typeof initial === 'number') {
+      control.type = 'number';
+      control.step = '1';
+      if (min !== undefined) control.min = String(min);
+      if (max !== undefined) control.max = String(max);
+    } else { control.type = 'text'; control.maxLength = 4096; }
+    control.required = true;
+    const restricted = control instanceof HTMLSelectElement && [...control.options].some(o => o.disabled);
+    if (help || restricted) {
+      hint.hidden = false;
+      hint.textContent = [help, restricted ? 'Some formats are unavailable because later steps need this output.' : ''].filter(Boolean).join(' ');
+      control.setAttribute('aria-describedby', hint.id);
+    }
+    control.value = String(step.value ?? initial);
+    const update = () => {
+      const value = control instanceof HTMLInputElement && control.type === 'number' ? control.valueAsNumber : control.value;
+      if (!preservesSuffix({ ...step, value })) {
+        control.value = String(step.value ?? initial);
+        message('Later steps need the current output format.');
+        return;
+      }
+      const changedType = outputType(before, { ...step, value }) !== outputType(before, step);
+      step.value = value;
+      if (changedType || control instanceof HTMLSelectElement) {
+        render('setting');
+        message(changedType ? `Step ${i + 1} now outputs ${typeLabel(outputType(before, step))}.` : '');
+        return;
+      }
+      query(list.children[i], 'action-title').textContent = title(step);
+      describe();
+    };
+    if (control instanceof HTMLSelectElement) control.onchange = update;
+    else control.oninput = update;
+    setting.append(control);
   }
 
   search.oninput = () => {
@@ -259,10 +343,13 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } 
     const n = next.value ? next.options.length : 0;
     message(search.value.trim() ? `${n} matching ${n === 1 ? 'action' : 'actions'}.` : '');
   };
+  search.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); el<HTMLButtonElement>('add').click(); }
+  };
   category.onchange = () => {
-    const selected = inputGroups.find(g => g.value === category.value);
-    const format = selected && formatsFor(selected).find(f => fits(f.value, steps));
-    if (selected && format) { group = selected; startingType = format.value; search.value = ''; }
+    const chosen = inputGroups.find(g => g.value === category.value);
+    const format = chosen && formatsFor(chosen).find(f => fits(f.value, steps));
+    if (chosen && format) { group = chosen; startingType = format.value; search.value = ''; }
     render(); message('');
   };
   kind.onchange = () => {
@@ -274,10 +361,13 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } 
   };
   el('add').onclick = () => {
     if (steps.length >= 100 || !choicesFor(finalType).includes(next.value)) return;
-    steps.push(newStep(next.value));
+    selected = newStep(next.value);
+    steps.push(selected);
     search.value = '';
-    render(steps.length - 1);
-    message(`Added step ${steps.length}.`);
+    render();
+    showPanel('step', false);
+    next.focus();
+    message(`Added step ${steps.length}: ${actions[selected.action].label}.`);
   };
   const open = (r: Recipe) => {
     name.value = r.name;
@@ -285,47 +375,74 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } 
     startingType = r.input;
     search.value = '';
     steps = r.steps;
+    selected = steps[0];
     render();
+    showPanel('step', false);
   };
-  const syncLibrary = (preferred = library.value) => {
+  el('new').onclick = () => {
+    if (steps.length && !confirm('Start a new workflow? Unsaved changes to this one are lost.')) return;
+    open({ version: 1, name: '', input: inputGroups[0].value, steps: [] });
+    name.focus();
+    message('Started a new workflow.');
+  };
+
+  const attempt = (fn: () => void) => {
+    try { fn(); } catch (e) { report(e); }
+  };
+  function syncLibrary() {
     const names: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (key?.startsWith(libraryPrefix)) names.push(key.slice(libraryPrefix.length));
     }
-    library.replaceChildren(...names.sort((a, b) => a.localeCompare(b)).map(n => new Option(n, n)));
-    if (!names.length) library.add(new Option('No saved workflows', ''));
-    if (names.includes(preferred)) library.value = preferred;
-    library.disabled = el<HTMLButtonElement>('load').disabled = el<HTMLButtonElement>('delete').disabled = !names.length;
-  };
-  const attempt = (fn: () => void) => {
-    try { fn(); } catch (e) { report(e); }
-  };
+    savedList.replaceChildren(...names.sort((a, b) => a.localeCompare(b)).map(n => {
+      const item = document.createElement('li');
+      const load = Object.assign(document.createElement('button'), { type: 'button', className: 'wf-item' });
+      load.append(modules.get('workflows')!.content.cloneNode(true), Object.assign(document.createElement('span'), { textContent: n }));
+      load.onclick = () => attempt(() => {
+        menu.hidePopover();
+        const text = localStorage.getItem(libraryPrefix + n);
+        if (text === null) throw new Error('This workflow is no longer saved.');
+        const r = parseRecipe(JSON.parse(text));
+        open(r);
+        message(`Opened “${r.name}”.`);
+      });
+      const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'wf-ib', title: 'Delete' });
+      remove.setAttribute('aria-label', `Delete ${n}`);
+      remove.append(icon('trash'));
+      remove.onclick = () => {
+        if (!confirm(`Delete “${n}” from this browser? The current workflow is unchanged.`)) return;
+        localStorage.removeItem(libraryPrefix + n);
+        attempt(syncLibrary);
+        message(`Deleted “${n}”.`);
+        menu.querySelector<HTMLElement>('button')?.focus();
+      };
+      item.append(load, remove);
+      return item;
+    }));
+    if (!names.length) savedList.append(Object.assign(document.createElement('li'), { className: 'wf-help', textContent: 'No saved workflows yet.' }));
+  }
+  menu.addEventListener('toggle', e => {
+    const isOpen = (e as ToggleEvent).newState === 'open';
+    menuButton.setAttribute('aria-expanded', String(isOpen));
+    if (!isOpen) return;
+    attempt(syncLibrary);
+    const r = menuButton.getBoundingClientRect();
+    menu.style.top = `${r.bottom + 6}px`;
+    menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
+    menu.querySelector<HTMLElement>('button')?.focus();
+  });
   el('save').onclick = () => attempt(() => {
     const r = recipe();
     localStorage.setItem(libraryPrefix + r.name, JSON.stringify(r));
-    syncLibrary(r.name);
-    message(`Saved “${r.name}” in this browser.`);
-  });
-  el('load').onclick = () => attempt(() => {
-    const text = localStorage.getItem(libraryPrefix + library.value);
-    if (text === null) { syncLibrary(); throw new Error('This workflow is no longer saved.'); }
-    const r = parseRecipe(JSON.parse(text));
-    open(r);
-    message(`Loaded “${r.name}”.`);
-  });
-  el('delete').onclick = () => attempt(() => {
-    const selected = library.value;
-    localStorage.removeItem(libraryPrefix + selected);
-    syncLibrary();
-    message(`Deleted “${selected}” from this browser. The current draft is unchanged.`);
+    message(`Saved “${r.name}” in this browser. Saving again with the same name updates it.`);
   });
   el('export').onclick = () => attempt(() => {
     const r = recipe();
     downloadBlob(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }), `${cleanStem(r.name, 'workflow')}.json`);
-    message(`Exported “${r.name}”.`);
+    message(`Exported “${r.name}”. Files aren’t included.`);
   });
-  el('import').onclick = () => importer.click();
+  el('import').onclick = () => { menu.hidePopover(); importer.click(); };
   importer.onchange = async () => {
     const file = importer.files?.[0];
     importer.value = '';
@@ -336,19 +453,16 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void } 
       if (file.size > 1024 * 1024) throw new Error('Choose a workflow JSON file no larger than 1 MiB.');
       const r = parseRecipe(JSON.parse(await file.text()));
       open(r);
-      message(`Imported “${r.name}”. Choose Save workflow to keep it in this browser.`);
+      message(`Imported “${r.name}”. Choose Save to keep it in this browser.`);
     } catch (e) {
-      if (e instanceof SyntaxError) message('This file is not valid JSON. Choose a workflow exported from the builder.');
+      if (e instanceof SyntaxError) message('This file is not valid JSON. Choose a workflow exported from Workflows.');
       else report(e);
     } finally { reading = false; lock(); }
   };
   render();
-  attempt(() => syncLibrary());
-  window.addEventListener('storage', e => {
-    if (e.key === null || e.key.startsWith(libraryPrefix)) attempt(() => syncLibrary());
-  });
   return {
     recipe,
     setBusy(b) { busy = b; lock(); },
+    showPanel,
   };
 }
