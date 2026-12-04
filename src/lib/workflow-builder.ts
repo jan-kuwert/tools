@@ -8,18 +8,11 @@ function choicesFor(type: string) {
   if (!choices.has(type)) choices.set(type, compatible(type));
   return choices.get(type)!;
 }
-/** Check the entire remaining chain: a format can pass unchanged through several actions. */
-function fits(type: string, steps: Step[], start = 0): boolean {
-  for (let i = start; i < steps.length; i++) {
-    if (!choicesFor(type).includes(steps[i].action)) return false;
-    type = outputType(type, steps[i]);
-  }
-  return true;
-}
 const formatsFor = (group: typeof inputGroups[number]) => [
   { value: group.value, label: group.formats.length ? 'Any supported format' : typeLabel(group.value) },
   ...group.formats,
 ];
+const groupOf = (type: string) => inputGroups.find(g => g.value === type) ?? inputGroups.find(g => g.formats.some(f => f.value === type))!;
 const newStep = (action: ActionId): Step => {
   const field = actions[action].field;
   return field ? { action, value: field.initial } : { action };
@@ -28,12 +21,47 @@ const title = (step: Step) => {
   const { label } = actions[step.action];
   return step.value === undefined ? label : `${label} · ${step.value}`;
 };
+const needs = (id: ActionId) => {
+  const { input } = actions[id];
+  return (Array.isArray(input) ? input : [input]).map(typeLabel).join(' or ');
+};
+
+interface Check { before: string; after: string; problem?: string }
+/** Every step gets a verdict, so one broken step doesn't hide what the rest of the chain does. */
+function check(start: string, steps: Step[]): Check[] {
+  let type = start;
+  return steps.map(step => {
+    const spec = actions[step.action];
+    const before = type;
+    let problem: string | undefined;
+    if (!choicesFor(before).includes(step.action)) {
+      problem = step.action === 'checkType'
+        ? `${spec.label} only works when the file type is unknown, such as right after extracting an archive.`
+        : `${spec.label} can’t use ${typeLabel(before)} files. It needs ${needs(step.action)}.`;
+      const input = spec.input;
+      type = Array.isArray(input) ? input[0] : input;
+    }
+    const { field } = spec;
+    const v = step.value;
+    if (field && !problem) {
+      if (field.options ? !field.options.includes(String(v))
+        : typeof field.initial === 'string' ? typeof v !== 'string' || !v.trim()
+        : typeof v !== 'number' || !Number.isInteger(v) || v < field.min! || v > field.max!) {
+        problem = typeof field.initial === 'number' && !field.options
+          ? `${field.label} must be a whole number between ${field.min} and ${field.max}.`
+          : `Enter ${field.label.toLowerCase()}.`;
+      }
+    }
+    type = outputType(type, step);
+    return { before, after: type, problem };
+  });
+}
 const query = <T extends HTMLElement>(root: ParentNode, key: string) => root.querySelector<T>(`[data-${key}]`)!;
 
 export type Panel = 'step' | 'files';
 type Focus = 'row' | 'edit' | 'setting';
 
-export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; showPanel(name: Panel): void } {
+export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b: boolean): void; showPanel(name: Panel): void } {
   const root = document.querySelector<HTMLElement>('[data-workflow-builder]')!;
   const el = <T extends HTMLElement>(key: string) => query<T>(root, key);
   const name = el<HTMLInputElement>('name');
@@ -45,6 +73,8 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
   const search = el<HTMLInputElement>('search');
   const edit = el<HTMLSelectElement>('edit');
   const setting = el('setting');
+  const undoButton = el<HTMLButtonElement>('undo');
+  const redoButton = el<HTMLButtonElement>('redo');
   const modules = new Map(Array.from(root.querySelectorAll<HTMLTemplateElement>('template[data-module]'), t => [t.dataset.module!, t]));
   const icon = (n: string) => root.querySelector<HTMLTemplateElement>(`template[data-icon="${n}"]`)!.content.cloneNode(true);
   const savedList = el<HTMLUListElement>('saved');
@@ -60,6 +90,7 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
   const report = (error: unknown) => message(error instanceof Error ? error.message : 'The workflow could not be opened.');
 
   let steps: Step[] = [];
+  let checks: Check[] = [];
   let selected: Step | undefined;
   let group = inputGroups[0];
   let startingType = group.value;
@@ -68,11 +99,63 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
   let reading = false;
   const lock = () => {
     for (const f of root.querySelectorAll<HTMLFieldSetElement | HTMLButtonElement>('[data-lock]')) f.disabled = busy || reading;
+    updateHistory();
+  };
+  const problem = () => {
+    if (!steps.length) return 'Add a step first.';
+    const i = checks.findIndex(c => c.problem);
+    return i < 0 ? '' : `Fix step ${i + 1}: ${checks[i].problem}`;
   };
   const recipe = (): Recipe => {
     if (reading) throw new Error('Wait for the workflow import to finish.');
+    const issue = problem();
+    if (issue) throw new Error(issue);
     return parseRecipe({ version: 1, name: name.value.trim() || 'Untitled workflow', input: startingType, steps });
   };
+  const changed = () => root.dispatchEvent(new Event('workflow:change'));
+
+  // Undo history: serialized snapshots, recorded after every completed change.
+  const history: string[] = [];
+  let position = -1;
+  const snapshot = () => JSON.stringify({ name: name.value, input: startingType, steps });
+  function updateHistory() {
+    undoButton.disabled = busy || reading || position <= 0;
+    redoButton.disabled = busy || reading || position >= history.length - 1;
+  }
+  function commit() {
+    const state = snapshot();
+    if (state === history[position]) return;
+    history.splice(position + 1, Infinity, state);
+    if (history.length > 200) history.shift();
+    position = history.length - 1;
+    updateHistory();
+  }
+  function travel(by: -1 | 1) {
+    const target = position + by;
+    if (busy || reading || target < 0 || target >= history.length) return;
+    const index = selected ? steps.indexOf(selected) : -1;
+    position = target;
+    const state = JSON.parse(history[position]) as { name: string; input: string; steps: Step[] };
+    name.value = state.name;
+    startingType = state.input;
+    group = groupOf(startingType);
+    steps = state.steps;
+    selected = steps[Math.min(Math.max(index, 0), steps.length - 1)];
+    render();
+    updateHistory();
+    message(by < 0 ? 'Undone.' : 'Redone.');
+  }
+  undoButton.onclick = () => travel(-1);
+  redoButton.onclick = () => travel(1);
+  document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const key = e.key.toLowerCase();
+    if (key !== 'z' && key !== 'y') return;
+    // Text fields keep their own undo for typing.
+    if ((e.target as HTMLElement | null)?.closest('input:not([type=file]), textarea')) return;
+    e.preventDefault();
+    travel(key === 'y' || e.shiftKey ? 1 : -1);
+  });
 
   /** On wide screens the sidebar is always shown; on narrow ones it is a drawer. */
   function setInspector(open: boolean) {
@@ -105,7 +188,7 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
   });
   setInspector(false);
 
-  const fillActions = (select: HTMLSelectElement, ids: ActionId[]) => {
+  const fillActions = (select: HTMLSelectElement, ids: ActionId[], others: ActionId[] = []) => {
     const groups = new Map<string, HTMLOptGroupElement>();
     for (const id of ids) {
       const { module, label, batch } = actions[id];
@@ -117,6 +200,11 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
       groups.get(module)!.append(new Option(batch ? `${label} · whole batch` : label, id));
     }
     select.replaceChildren(...groups.values());
+    if (!others.length) return;
+    const rest = document.createElement('optgroup');
+    rest.label = 'Needs a different file type';
+    rest.append(...others.map(id => new Option(`${actions[id].label} (${modules.get(actions[id].module)!.dataset.title})`, id)));
+    select.append(rest);
   };
   function updateNext() {
     const previous = next.value;
@@ -134,45 +222,45 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
     next.disabled = el<HTMLButtonElement>('add').disabled = maxed || noMatches;
   }
 
+  function summarize() {
+    const problems = checks.filter(c => c.problem).length;
+    el('summary').textContent = !steps.length ? 'No steps yet'
+      : `${steps.length} ${steps.length === 1 ? 'step' : 'steps'} · ${typeLabel(startingType)} → ${typeLabel(finalType)}`
+        + (problems ? ` · ${problems} ${problems === 1 ? 'problem' : 'problems'}` : '');
+    root.toggleAttribute('data-problems', problems > 0);
+  }
+
   function render(focus?: Focus) {
     if (selected && !steps.includes(selected)) selected = undefined;
     const picker = document.querySelector<HTMLInputElement>('[data-input]');
     if (picker) picker.accept = fileAccept(startingType);
-    category.replaceChildren(...inputGroups.map(g => {
-      const option = new Option(g.label, g.value);
-      option.disabled = !formatsFor(g).some(f => fits(f.value, steps));
-      return option;
-    }));
+    category.replaceChildren(...inputGroups.map(g => new Option(g.label, g.value)));
     category.value = group.value;
-    kind.replaceChildren(...formatsFor(group).map(f => {
-      const option = new Option(f.label, f.value);
-      option.disabled = !fits(f.value, steps);
-      return option;
-    }));
+    kind.replaceChildren(...formatsFor(group).map(f => new Option(f.label, f.value)));
     kind.value = startingType;
     kind.disabled = kind.options.length === 1;
-    el('kind-hint').hidden = !steps.length;
     el('empty').hidden = !!steps.length;
 
+    checks = check(startingType, steps);
     list.replaceChildren();
-    const inputs: string[] = [];
-    let input = startingType;
     steps.forEach((step, i) => {
       const row = template.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
       const part = <T extends HTMLElement>(key: string) => query<T>(row, key);
       const spec = actions[step.action];
-      const before = input;
-      inputs.push(before);
-      input = outputType(before, step);
+      const { before, after, problem: issue } = checks[i];
       const module = modules.get(spec.module)!;
       row.style.setProperty('--module-color', `var(--c-${spec.module})`);
       row.toggleAttribute('data-selected', step === selected);
+      row.toggleAttribute('data-error', !!issue);
       part('module-icon').append(module.content.cloneNode(true));
       part('number').textContent = `${i + 1}.`;
       part('action-title').textContent = title(step);
       part('module-name').textContent = module.dataset.title!;
-      part('route').textContent = `${typeLabel(before)} → ${typeLabel(input)}`;
+      part('route').textContent = `${typeLabel(before)} → ${typeLabel(after)}`;
       part('scope-short').textContent = spec.batch ? 'Whole batch' : 'Each file';
+      const error = part('error-text');
+      error.hidden = !issue;
+      query(error, 'error-message').textContent = issue ?? '';
       const pick = part<HTMLButtonElement>('select');
       pick.setAttribute('aria-pressed', String(step === selected));
       pick.onclick = () => {
@@ -197,14 +285,11 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
       const reorder = (direction: -1 | 1, key: 'up' | 'down') => {
         const target = i + direction;
         const button = part<HTMLButtonElement>(key);
-        const candidate = [...steps];
-        const exists = target >= 0 && target < steps.length;
-        if (exists) [candidate[i], candidate[target]] = [candidate[target], candidate[i]];
-        button.disabled = !exists || !fits(startingType, candidate);
+        button.disabled = target < 0 || target >= steps.length;
         button.setAttribute('aria-label', `Move step ${i + 1} ${key}`);
         button.title = `Move ${key}`;
         button.onclick = () => {
-          steps = candidate;
+          [steps[i], steps[target]] = [steps[target], steps[i]];
           selected = step;
           render('row');
           message(`Moved ${spec.label} to step ${target + 1}.`);
@@ -213,25 +298,24 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
       reorder(-1, 'up');
       reorder(1, 'down');
       const remove = part<HTMLButtonElement>('remove');
-      remove.disabled = !fits(before, steps, i + 1);
       remove.setAttribute('aria-label', `Remove step ${i + 1}`);
-      remove.title = remove.disabled ? 'Later steps need this output type. Remove them first.' : 'Remove step';
+      remove.title = 'Remove step';
       remove.onclick = () => {
         steps.splice(i, 1);
         selected = steps[Math.min(i, steps.length - 1)];
         render('row');
-        message(`Removed ${spec.label}.`);
+        message(`Removed ${spec.label}. Undo brings it back.`);
       };
       list.append(row);
     });
-    finalType = input;
+    finalType = checks.at(-1)?.after ?? startingType;
     el('end').hidden = !steps.length;
     el('output').textContent = typeLabel(finalType);
-    el('summary').textContent = steps.length
-      ? `${steps.length} ${steps.length === 1 ? 'step' : 'steps'} · ${typeLabel(startingType)} → ${typeLabel(finalType)}`
-      : 'No steps yet';
-    renderEditor(inputs);
+    summarize();
+    renderEditor();
     updateNext();
+    commit();
+    changed();
     if (focus) {
       const row = selected ? list.children[steps.indexOf(selected)] : undefined;
       const target = focus === 'row' ? row?.querySelector<HTMLElement>('[data-select]')
@@ -240,7 +324,7 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
     }
   }
 
-  function renderEditor(inputs: string[]) {
+  function renderEditor() {
     const i = selected ? steps.indexOf(selected) : -1;
     el('step-editor').hidden = i < 0;
     el('step-empty').hidden = i >= 0;
@@ -251,34 +335,31 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
     if (i < 0) return;
     const step = steps[i];
     const spec = actions[step.action];
-    const before = inputs[i];
+    const { before } = checks[i];
     const module = modules.get(spec.module)!;
-    const preservesSuffix = (candidate: Step) => fits(outputType(before, candidate), steps, i + 1);
     el('step-editor').style.setProperty('--module-color', `var(--c-${spec.module})`);
     el('step-icon').replaceChildren(module.content.cloneNode(true));
     el('step-heading').textContent = `Step ${i + 1} · ${module.dataset.title}`;
-    const describe = () => { el('step-route').textContent = `${typeLabel(before)} → ${typeLabel(outputType(before, step))}`; };
+    const describe = () => {
+      const { after, problem: issue } = checks[i];
+      el('step-route').textContent = `${typeLabel(before)} → ${typeLabel(after)}`;
+      const error = el('step-error');
+      error.hidden = !issue;
+      error.textContent = issue ?? '';
+    };
     describe();
     el('scope').textContent = spec.batch ? 'Once, on all files together' : 'Separately on each file';
     const where = el('where');
     where.textContent = spec.cloud ? 'Cloud · asks before each upload' : 'On your device';
     where.classList.toggle('is-cloud', !!spec.cloud);
-    el('dependency').hidden = fits(before, steps, i + 1);
 
     edit.setAttribute('aria-label', `Action for step ${i + 1}`);
-    const replacements = new Map<ActionId, Step>();
-    for (const id of choicesFor(before)) {
-      const first = id === step.action ? step : newStep(id);
-      const candidates = [first, ...(actions[id].field?.options ?? []).map(value => ({ action: id, value }))];
-      const valid = candidates.find(preservesSuffix);
-      if (valid) replacements.set(id, valid);
-    }
-    fillActions(edit, [...replacements.keys()]);
+    const fitting = choicesFor(before);
+    const ids = fitting.includes(step.action) ? fitting : [step.action, ...fitting];
+    fillActions(edit, ids, Object.keys(actions).filter(id => !ids.includes(id)));
     edit.value = step.action;
     edit.onchange = () => {
-      const replacement = replacements.get(edit.value);
-      if (!replacement) { edit.value = step.action; return; }
-      steps[i] = selected = replacement;
+      steps[i] = selected = newStep(edit.value);
       render('edit');
       message(`Updated step ${i + 1}.`);
     };
@@ -292,7 +373,6 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
       const sections = new Map<string, HTMLOptGroupElement>();
       options?.forEach(value => {
         const option = new Option(value, value);
-        option.disabled = !preservesSuffix({ ...step, value });
         if (step.action !== 'checkType') { control.add(option); return; }
         const family = inputGroups.find(g => g.formats.some(f => f.label === value));
         const section = family?.label ?? 'Categories';
@@ -309,32 +389,34 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
       if (max !== undefined) control.max = String(max);
     } else { control.type = 'text'; control.maxLength = 4096; }
     control.required = true;
-    const restricted = control instanceof HTMLSelectElement && [...control.options].some(o => o.disabled);
-    if (help || restricted) {
+    if (help) {
       hint.hidden = false;
-      hint.textContent = [help, restricted ? 'Some formats are unavailable because later steps need this output.' : ''].filter(Boolean).join(' ');
-      control.setAttribute('aria-describedby', hint.id);
+      hint.textContent = help;
+      control.setAttribute('aria-describedby', `${hint.id} workflow-step-error`);
     }
     control.value = String(step.value ?? initial);
     const update = () => {
       const value = control instanceof HTMLInputElement && control.type === 'number' ? control.valueAsNumber : control.value;
-      if (!preservesSuffix({ ...step, value })) {
-        control.value = String(step.value ?? initial);
-        message('Later steps need the current output format.');
-        return;
-      }
       const changedType = outputType(before, { ...step, value }) !== outputType(before, step);
       step.value = value;
       if (changedType || control instanceof HTMLSelectElement) {
         render('setting');
-        message(changedType ? `Step ${i + 1} now outputs ${typeLabel(outputType(before, step))}.` : '');
+        if (changedType) message(`Step ${i + 1} now outputs ${typeLabel(outputType(before, step))}.`);
         return;
       }
-      query(list.children[i], 'action-title').textContent = title(step);
+      // Typing updates the row in place so the caret stays put; the change is recorded on commit.
+      checks = check(startingType, steps);
+      const row = list.children[i];
+      query(row, 'action-title').textContent = title(step);
+      row.toggleAttribute('data-error', !!checks[i].problem);
+      query(row, 'error-text').hidden = !checks[i].problem;
+      query(row, 'error-message').textContent = checks[i].problem ?? '';
       describe();
+      summarize();
+      changed();
     };
     if (control instanceof HTMLSelectElement) control.onchange = update;
-    else control.oninput = update;
+    else { control.oninput = update; control.onchange = commit; }
     setting.append(control);
   }
 
@@ -346,21 +428,20 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
   search.onkeydown = e => {
     if (e.key === 'Enter') { e.preventDefault(); el<HTMLButtonElement>('add').click(); }
   };
+  name.onchange = commit;
   category.onchange = () => {
-    const chosen = inputGroups.find(g => g.value === category.value);
-    const format = chosen && formatsFor(chosen).find(f => fits(f.value, steps));
-    if (chosen && format) { group = chosen; startingType = format.value; search.value = ''; }
+    group = inputGroups.find(g => g.value === category.value) ?? group;
+    startingType = group.value;
+    search.value = '';
     render(); message('');
   };
   kind.onchange = () => {
-    if (formatsFor(group).some(f => f.value === kind.value) && fits(kind.value, steps)) {
-      startingType = kind.value;
-      search.value = '';
-    }
+    if (formatsFor(group).some(f => f.value === kind.value)) startingType = kind.value;
+    search.value = '';
     render(); message('');
   };
   el('add').onclick = () => {
-    if (steps.length >= 100 || !choicesFor(finalType).includes(next.value)) return;
+    if (steps.length >= 100 || !actions[next.value]) return;
     selected = newStep(next.value);
     steps.push(selected);
     search.value = '';
@@ -371,7 +452,7 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
   };
   const open = (r: Recipe) => {
     name.value = r.name;
-    group = inputGroups.find(g => g.value === r.input) ?? inputGroups.find(g => g.formats.some(f => f.value === r.input))!;
+    group = groupOf(r.input);
     startingType = r.input;
     search.value = '';
     steps = r.steps;
@@ -380,10 +461,9 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
     showPanel('step', false);
   };
   el('new').onclick = () => {
-    if (steps.length && !confirm('Start a new workflow? Unsaved changes to this one are lost.')) return;
     open({ version: 1, name: '', input: inputGroups[0].value, steps: [] });
     name.focus();
-    message('Started a new workflow.');
+    message('Started a new workflow. Undo brings back the previous one.');
   };
 
   const attempt = (fn: () => void) => {
@@ -462,6 +542,7 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
   render();
   return {
     recipe,
+    problem,
     setBusy(b) { busy = b; lock(); },
     showPanel,
   };

@@ -28,8 +28,9 @@ export function initWorkflowApp() {
     const running = !!controller;
     picker.disabled = clear.disabled = addFiles.disabled = running;
     clear.hidden = !selected.length;
-    run.disabled = !selected.length || running;
-    run.title = selected.length ? `Run on ${selected.length} ${selected.length === 1 ? 'file' : 'files'}` : 'Add files to run the workflow';
+    const problem = builder.problem();
+    run.disabled = !selected.length || running || !!problem;
+    run.title = problem || (selected.length ? `Run on ${selected.length} ${selected.length === 1 ? 'file' : 'files'}` : 'Add files to run the workflow');
     run.hidden = running;
     cancel.hidden = !running;
     zip.hidden = outputs.length < 2;
@@ -156,6 +157,7 @@ export function initWorkflowApp() {
       sync();
     }
   };
+  root.addEventListener('workflow:change', () => { if (!controller) sync(); });
   renderQueue();
   sync();
 }

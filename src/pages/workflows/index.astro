@@ -23,6 +23,9 @@ const cat = categories.find((c) => c.id === 'workflows')!;
           <button class="wf-btn" type="button" data-lock data-save title="Save this workflow in this browser"><Icon name="save" /><span>Save</span></button>
           <button class="wf-btn" type="button" data-lock data-export title="Download this workflow as a JSON file to share"><Icon name="download" /><span>Export</span></button>
           <span class="wf-sep" aria-hidden="true"></span>
+          <button class="wf-btn wf-icon" type="button" data-lock data-undo disabled aria-label="Undo" title="Undo (Ctrl+Z)"><Icon name="undo" /></button>
+          <button class="wf-btn wf-icon" type="button" data-lock data-redo disabled aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Icon name="redo" /></button>
+          <span class="wf-sep" aria-hidden="true"></span>
           <button class="wf-btn" type="button" data-add-files title="Add files to run the workflow on"><Icon name="plus" /><span>Add files</span></button>
           <span class="wf-grow"></span>
           <button class="wf-btn" type="button" id="cancel-batch" hidden><Icon name="xmark" /><span>Cancel</span></button>
@@ -52,7 +55,6 @@ const cat = categories.find((c) => c.id === 'workflows')!;
                       <select data-category aria-label="File category"></select>
                       <select data-kind aria-label="File format"></select>
                     </div>
-                    <p class="wf-help" data-kind-hint hidden>Only formats that work with every step are available.</p>
                   </div>
                 </div>
                 <ol class="wf-steps" data-steps></ol>
@@ -88,6 +90,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
               <p class="wf-help" data-step-empty>Add a step, or select one in the list, to edit its settings.</p>
               <div class="wf-editor" data-step-editor hidden>
                 <div class="wf-step-head"><span class="wf-chip-icon" data-step-icon></span><span class="wf-label" data-step-heading></span></div>
+                <p class="wf-error" id="workflow-step-error" data-step-error hidden></p>
                 <label class="wf-field"><span class="wf-label">Action</span><select data-edit></select></label>
                 <label class="wf-field" data-setting hidden><span class="wf-label" data-label></span></label>
                 <p class="wf-help" id="workflow-setting-hint" data-field-hint hidden></p>
@@ -96,7 +99,6 @@ const cat = categories.find((c) => c.id === 'workflows')!;
                   <div><dt>Runs</dt><dd data-scope></dd></div>
                   <div><dt>Where</dt><dd data-where></dd></div>
                 </dl>
-                <p class="wf-help" data-dependency hidden>Later steps need this output format. Change or remove those steps first.</p>
               </div>
             </div>
           </fieldset>
@@ -136,6 +138,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
           <button class="wf-card wf-row" type="button" data-select aria-pressed="false">
             <span class="wf-row-title"><span class="wf-num" data-number></span><strong data-action-title></strong></span>
             <span class="wf-row-meta"><span data-module-name></span><span data-route></span><span data-scope-short></span></span>
+            <span class="wf-row-error" data-error-text hidden><Icon name="warning" /><span data-error-message></span></span>
           </button>
           <span class="wf-mode" data-mode tabindex="0" role="img">
             <span data-device><Icon name="device" /></span><span data-cloud><Icon name="cloud" /></span>
@@ -200,6 +203,7 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-acts { display: flex; align-items: center; gap: 0.15rem; flex: 1; min-width: 0; flex-wrap: wrap; margin-left: 0.5rem; }
   .wf-sep { width: 1px; height: 18px; margin: 0 0.35rem; background: var(--app-line); }
   .wf-acts .wf-primary { margin: 0 0.3rem; }
+  .wf-btn.wf-icon { width: 30px; padding: 0; }
   @media (min-width: 761px) { [data-toggle-inspector], [data-close-inspector] { display: none; } }
 
   .wf-menu {
@@ -252,6 +256,11 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-row-meta { display: flex; flex-wrap: wrap; gap: 0.15rem 0.4rem; color: var(--muted); font-size: 0.76rem; }
   .wf-row-meta > span + span::before { content: '·'; margin-right: 0.4rem; }
   .wf-row-meta > span:first-child { color: var(--module-color); font-weight: 600; }
+  .wf-step[data-error] .wf-row { border-color: var(--error); box-shadow: inset 3px 0 0 var(--error); }
+  .wf-step[data-error][data-selected] .wf-row { box-shadow: inset 3px 0 0 var(--error), inset 0 0 0 1px var(--error); }
+  .wf-row-error { display: flex; align-items: flex-start; gap: 0.35rem; margin-top: 0.15rem; color: var(--error); font-size: 0.78rem; font-weight: 600; }
+  .wf-row-error .icon svg { width: 15px; height: 15px; margin-top: 1px; }
+  .wf-error { margin: 0; padding: 0.5rem 0.6rem; border: 1px solid color-mix(in srgb, var(--error) 40%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--error) 8%, transparent); color: var(--error); font-size: 0.8rem; font-weight: 600; }
   .wf-row-acts { display: flex; gap: 0.1rem; opacity: 0; }
   .wf-step:is(:hover, :focus-within, [data-selected]) .wf-row-acts { opacity: 1; }
 
