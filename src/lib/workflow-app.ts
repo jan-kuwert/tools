@@ -1,4 +1,5 @@
 import { archiveFiles, createZip } from './archive';
+import { cleanStem } from './save';
 import { downloadBlob, el, formatBytes, publishOutput, saveBarFor } from './tool';
 import { actions, type Recipe, type Step } from './workflow';
 import { setupBuilder } from './workflow-builder';
@@ -6,7 +7,7 @@ import { runBatch } from './workflow-runner';
 
 /** A file in a run. `step` -1 is the input; `origin` holds positions in the run's batch. */
 type Chip = { id: number; name: string; origin: number[]; step: number; state: 'queued' | 'running' | 'waiting' | 'failed'; message?: string };
-type Output = { file: File; source: string; notes: string[]; origin: number[]; item: HTMLLIElement; run: number; url?: string };
+type Output = { file: File; name: string; source: string; notes: string[]; origin: number[]; item: HTMLLIElement; run: number; url?: string };
 type Kind = 'image' | 'pdf' | 'audio' | 'text' | 'other';
 
 const extOf = (name: string) => /\.([^./]+)$/.exec(name)?.[1].toLowerCase() ?? '';
@@ -36,7 +37,6 @@ export function initWorkflowApp() {
   const queue = $('#selection');
   const status = $('#batch-status');
   const cloudDialog = $<HTMLDialogElement>('[data-cloud-dlg]');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const preview = $<HTMLDialogElement>('[data-preview]');
   const stepRows = () => Array.from(root.querySelectorAll<HTMLElement>('[data-steps] > li'));
   const icon = (n: string) => (root.querySelector<HTMLTemplateElement>(`template[data-icon="${n}"]`)
@@ -73,26 +73,20 @@ export function initWorkflowApp() {
     builder.setBusy(running);
   }
 
-  function chip(key: string, name: string, state: Chip['state'] | 'idle', title?: string) {
-    const item = el('li', { className: 'wf-chip', title: title ?? name });
+  function chip(key: string, name: string, title = name) {
+    const item = el('li', { className: 'wf-chip', title });
     item.dataset.key = key;
-    item.dataset.state = state;
-    if (state === 'running') item.append(el('span', { className: 'wf-spin' }));
-    else if (state === 'waiting') item.append(icon('clock'));
-    else if (state === 'failed') item.append(icon('warning'));
     item.append(el('span', { className: 'wf-nm', textContent: name }));
     return item;
   }
-  const liveChip = (c: Chip) => chip(`f${c.id}`, c.name, c.state,
-    c.state === 'waiting' ? `${c.name} waits until every file reached this step` : c.state === 'failed' ? c.message : c.name);
   function failures(container: HTMLElement, items: Chip[]) {
     let box = container.querySelector<HTMLElement>(':scope > .wf-failed-list');
     if (!box) box = container.appendChild(el('span', { className: 'wf-failed-list' }));
-    box.replaceChildren(...items.map(c => el('span', { textContent: `${c.name}: ${c.message}` })));
+    box.replaceChildren(...items.map(c => el('span', {}, icon('warning'), el('span', { textContent: `${c.name}: ${c.message}` }))));
   }
   function queuedChips() {
     return selected.map((file, i) => {
-      const item = chip(`q${i}`, file.name, 'idle', `${file.name} · ${formatBytes(file.size)}`);
+      const item = chip(`q${i}`, file.name, `${file.name} · ${formatBytes(file.size)}`);
       item.append(el('span', { className: 'wf-size', textContent: formatBytes(file.size) }));
       const remove = el('button', { type: 'button', className: 'wf-ib', title: 'Remove from the list' }, icon('xmark'));
       remove.setAttribute('aria-label', `Remove ${file.name}`);
@@ -106,33 +100,39 @@ export function initWorkflowApp() {
       return item;
     });
   }
-  /** Moves every chip to where its file is now, animating chips that changed place. */
+  const flow = $('.wf-flow');
+  let deepest = -1;
+  /** Fills the rail down to the furthest step files have reached in this run; the step icons show what happens there. */
   function render() {
-    const before = new Map<string, DOMRect>();
-    for (const c of root.querySelectorAll<HTMLElement>('.wf-chip[data-key]')) before.set(c.dataset.key!, c.getBoundingClientRect());
     const all = [...live.values()];
     const at = (step: number) => all.filter(c => c.step === step);
     const stuck = (step: number) => failed.filter(c => c.step === step);
     const waiting = at(-1);
-    queue.replaceChildren(...(controller ? waiting.map(liveChip) : queuedChips()), ...stuck(-1).map(liveChip));
+    queue.replaceChildren(...(controller ? waiting.map(c => chip(`f${c.id}`, c.name)) : queuedChips()));
     failures(queue.parentElement!, stuck(-1));
     const count = controller ? waiting.length : selected.length;
     $('[data-queue-head]').hidden = !count;
     $('[data-queue-label]').textContent = controller ? `${plural(count)} waiting to start` : `${plural(count)} to process`;
-    stepRows().forEach((row, i) => {
+    const active = all.reduce((n, c) => c.state === 'queued' ? n : Math.max(n, c.step), -1);
+    if (controller) deepest = Math.max(deepest, active);
+    const rows = stepRows();
+    rows.forEach((row, i) => {
       const here = at(i);
-      row.querySelector('[data-chips]')!.replaceChildren(...here.map(liveChip), ...stuck(i).map(liveChip));
+      const state = here.some(c => c.state === 'running') ? 'running'
+        : here.length ? 'waiting'
+        : controller && i < deepest ? 'passed'
+        : stuck(i).length ? 'failed' : '';
+      if (state) row.dataset.state = state;
+      else delete row.dataset.state;
+      row.removeAttribute('data-running');
       failures(row.querySelector('[data-select]')!, stuck(i));
-      row.toggleAttribute('data-running', here.some(c => c.state === 'running'));
     });
-    if (reduced.matches) return;
-    for (const c of root.querySelectorAll<HTMLElement>('.wf-chip[data-key]')) {
-      const old = before.get(c.dataset.key!);
-      if (!old) continue;
-      const now = c.getBoundingClientRect();
-      const dx = old.left - now.left, dy = old.top - now.top;
-      if (Math.abs(dx) + Math.abs(dy) > 1) c.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { duration: 320, easing: 'cubic-bezier(.2,.7,.3,1)' });
-    }
+    if (!controller) { flow.removeAttribute('data-flowing'); flow.removeAttribute('data-arrived'); return; }
+    const target = (deepest >= rows.length ? $('[data-end]') : rows[deepest])?.querySelector<HTMLElement>('.wf-dot');
+    const top = flow.getBoundingClientRect().top;
+    flow.style.setProperty('--reach', target && deepest >= 0 ? `${target.getBoundingClientRect().top + target.offsetHeight / 2 - top}px` : '0px');
+    flow.toggleAttribute('data-flowing', true);
+    flow.toggleAttribute('data-arrived', deepest >= rows.length);
   }
   let frame = 0;
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); }); };
@@ -200,16 +200,34 @@ export function initWorkflowApp() {
       o.url = URL.createObjectURL(file);
       thumb.append(el('img', { src: o.url, alt: '', loading: 'lazy', decoding: 'async' }));
     } else thumb.append(icon(kindIcon[kind]));
+    const ext = /\.[^./]+$/.exec(o.name)?.[0] ?? '';
+    const stem = () => o.name.slice(0, o.name.length - ext.length);
+    const name = el('input', { type: 'text', className: 'wf-out-name', value: stem(), spellcheck: false, maxLength: 200, title: 'Click to rename' });
+    name.setAttribute('aria-label', `Name of ${o.name}`);
+    name.onkeydown = e => {
+      if (e.key === 'Enter') name.blur();
+      if (e.key === 'Escape') { name.value = stem(); name.blur(); }
+    };
+    name.onchange = () => {
+      o.name = cleanStem(name.value, stem()) + ext;
+      name.value = stem();
+      status.textContent = `Renamed to ${o.name}.`;
+    };
     const meta = [formatBytes(file.size), `from ${o.source}`, ...o.notes].join(' · ');
-    const open = el('button', { type: 'button', className: 'wf-out-open', title: `Preview ${file.name}` }, icon('check'), thumb,
-      el('span', { className: 'wf-out-text' }, el('strong', { textContent: file.name }), el('span', { textContent: meta })));
-    open.onclick = () => show(outputs.indexOf(o));
-    const save = el('button', { type: 'button', className: 'wf-ib', title: `Download ${file.name}` }, icon('download'));
+    const look = el('button', { type: 'button', className: 'wf-ib', title: 'Preview' }, icon('eye'));
+    look.dataset.preview = '';
+    look.setAttribute('aria-label', `Preview ${o.name}`);
+    look.onclick = () => show(outputs.indexOf(o));
+    const save = el('button', { type: 'button', className: 'wf-ib', title: 'Download' }, icon('download'));
     save.dataset.download = '';
-    save.setAttribute('aria-label', `Download ${file.name}`);
-    save.onclick = () => downloadBlob(file, file.name);
+    save.setAttribute('aria-label', `Download ${o.name}`);
+    save.onclick = () => downloadBlob(file, o.name);
     o.item.className = 'wf-out';
-    o.item.replaceChildren(open, save);
+    o.item.replaceChildren(icon('check'), thumb,
+      el('span', { className: 'wf-out-text' },
+        el('span', { className: 'wf-out-line' }, name, el('span', { className: 'wf-ext', textContent: ext })),
+        el('span', { className: 'wf-out-meta', textContent: meta })),
+      look, save);
   }
 
   let shown = -1;
@@ -222,7 +240,7 @@ export function initWorkflowApp() {
     const kind = kindOf(file);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = undefined;
-    $('[data-preview-title]').textContent = file.name;
+    $('[data-preview-title]').textContent = o.name;
     $('[data-preview-meta]').textContent = `${index + 1} of ${outputs.length} · ${formatBytes(file.size)}`;
     $<HTMLButtonElement>('[data-preview-prev]').disabled = index === 0;
     $<HTMLButtonElement>('[data-preview-next]').disabled = index === outputs.length - 1;
@@ -239,7 +257,7 @@ export function initWorkflowApp() {
       if (shown !== index) return;
       body.replaceChildren(el('pre', { textContent: file.size > limit ? `${text}\n…` : text }));
     } else body.replaceChildren(el('p', { textContent: 'No preview for this file type. Download it to open it.' }));
-    $('[data-preview-save]').replaceChildren(saveBarFor(file, file.name).el);
+    $('[data-preview-save]').replaceChildren(saveBarFor(file, o.name).el);
     if (!preview.open) preview.showModal();
   }
   $('[data-preview-prev]').onclick = () => show(shown - 1);
@@ -255,7 +273,7 @@ export function initWorkflowApp() {
     $('[data-preview-body]').replaceChildren();
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = undefined;
-    outputs[shown]?.item.querySelector<HTMLElement>('.wf-out-open')?.focus();
+    outputs[shown]?.item.querySelector<HTMLElement>('[data-preview]')?.focus();
   });
 
   /** Uploads need consent: one dialog for the whole run lists every cloud step. */
@@ -286,6 +304,8 @@ export function initWorkflowApp() {
     const group = { id: `workflow-${Date.now()}-${runId}`, name: recipe.name };
     failed = [];
     live.clear();
+    deepest = -1;
+    flow.style.setProperty('--reach', '0px');
     batch.forEach((file, i) => live.set(i, { id: i, name: file.name, origin: [i], step: -1, state: 'queued' }));
     controller = new AbortController();
     const { signal } = controller;
@@ -314,8 +334,9 @@ export function initWorkflowApp() {
         },
         success(file, source, item) {
           if (item) live.delete(item.id);
+          deepest = Infinity;
           done++;
-          const output: Output = { file, source, notes: skips.get(source) ?? [], origin: item?.origin ?? [], item: document.createElement('li'), run: runId };
+          const output: Output = { file, name: file.name, source, notes: skips.get(source) ?? [], origin: item?.origin ?? [], item: document.createElement('li'), run: runId };
           row(output);
           list.append(output.item);
           publishOutput(file, file.name, group);
@@ -362,14 +383,14 @@ export function initWorkflowApp() {
   };
 
   zip.onclick = async () => {
-    if (outputs.length === 1) { downloadBlob(outputs[0].file, outputs[0].file.name); return; }
+    if (outputs.length === 1) { downloadBlob(outputs[0].file, outputs[0].name); return; }
     if (controller || outputs.length < 2) return;
     controller = new AbortController();
     const { signal } = controller;
     sync();
     try {
       status.textContent = 'Preparing ZIP…';
-      const entries = archiveFiles(outputs.map(o => ({ file: o.file, dir: '' })));
+      const entries = archiveFiles(outputs.map(o => ({ file: o.name === o.file.name ? o.file : new File([o.file], o.name, { type: o.file.type }), dir: '' })));
       downloadBlob(await createZip(entries, 0, signal, () => {}), 'workflow-results.zip');
       status.textContent = 'ZIP downloaded.';
     } catch (e) {

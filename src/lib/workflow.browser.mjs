@@ -59,19 +59,24 @@ export default async function checkWorkflow() {
   await wait(() => q('#batch-status').textContent.startsWith('Finished'));
   assert(q('#batch-status').textContent.includes('2 succeeded, 1 failed'), 'One bad file should not stop the batch');
   assert(!q('#batch-zip').hidden, 'Multi-file output should offer a ZIP');
-  const stuck = document.querySelectorAll('.wf-chip[data-state="failed"]');
-  assert(stuck.length === 1 && stuck[0].textContent.includes('invalid.png') && !document.querySelector('.wf-spin'),
-    'The failed file should stay where it failed with an error, and nothing should still spin');
+  const failures = [...document.querySelectorAll('.wf-failed-list > span')].map(e => e.textContent);
+  assert(failures.length === 1 && failures[0].includes('invalid.png') && !document.querySelector('[data-steps] li[data-state="running"], .wf-flow[data-flowing]'),
+    'The failed file should be reported where it failed, and nothing should still be running');
   assert(document.querySelectorAll('#batch-list .wf-out').length === 2 && q('[data-queue-head]').hidden,
     'Finished files should be checked off in the result and leave the input');
 
   // Capture an individual download and inspect the actual output, not just its file name.
   const original = HTMLAnchorElement.prototype.click;
   /** @type {Promise<Blob> | undefined} */
-  let download;
-  HTMLAnchorElement.prototype.click = function () { download = fetch(this.href).then(r => r.blob()); };
+  let download, downloadName;
+  HTMLAnchorElement.prototype.click = function () { downloadName = this.download; download = fetch(this.href).then(r => r.blob()); };
   try {
+    const rename = q('#batch-list .wf-out-name');
+    rename.value = 'renamed result';
+    rename.dispatchEvent(new Event('change'));
     q('#batch-list [data-download]').click();
+    await wait(() => download);
+    assert(downloadName === 'renamed result.pdf', `Renaming in the result should name the download, got ${downloadName}`);
     await wait(() => download);
     const { loadPdf } = await import(new URL('src/lib/pdf.ts', q('link[rel~="icon"]').href).href);
     const { doc } = await loadPdf(await download);
@@ -79,5 +84,5 @@ export default async function checkWorkflow() {
     assert(page.getWidth() === 12 && page.getHeight() === 24 && page.getRotation().angle === 90,
       'Result must reflect resize, image rotation, conversion and PDF rotation in order');
   } finally { HTMLAnchorElement.prototype.click = original; }
-  return 'PASS: type-aware steps, safe imports, batch error isolation, actual PDF dimensions and rotation';
+  return 'PASS: type-aware steps, safe imports, batch error isolation, rename, actual PDF dimensions and rotation';
 }
