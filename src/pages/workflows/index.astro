@@ -84,6 +84,12 @@ const cat = categories.find((c) => c.id === 'workflows')!;
                       <strong>Drop files here</strong>
                       <span class="wf-help" id="batch-input-hint"><span data-drop-accepts></span> · or <u>choose files</u></span>
                     </label>
+                    <div class="wf-runbox" data-run-box hidden>
+                      <strong data-run-title></strong>
+                      <span class="wf-help" data-run-count></span>
+                      <div class="wf-bar" role="progressbar" aria-label="Files done" aria-valuemin="0" data-run-bar><span></span></div>
+                      <span class="wf-help">You can add files again when the run is done.</span>
+                    </div>
                     <p class="wf-error" data-run-problem hidden></p>
                     <div class="wf-sub-head" data-queue-head hidden><span class="wf-label" data-queue-label></span></div>
                     <ul class="wf-chips wf-queue" id="selection" data-chips></ul>
@@ -345,28 +351,23 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-row-note { display: flex; align-items: flex-start; gap: 0.35rem; margin-top: 0.15rem; color: var(--muted); font-size: 0.78rem; }
   .wf-row-note .icon svg { width: 15px; height: 15px; margin-top: 1px; }
   .wf-note { margin: 0; padding: 0.5rem 0.6rem; border: 1px dashed var(--app-line); border-radius: 8px; color: var(--muted); font-size: 0.8rem; }
-  /* Run progress: the rail fills down to the step a file has reached, and the step icons show what happens there. */
-  .wf-flow { --progress: var(--local); }
+  /* Run progress: a calm pulse runs down the rail to the furthest step files have reached. */
   .wf-flow::after { content: ''; position: absolute; left: 19px; top: 20px; width: 2px; height: var(--reach, 0px); border-radius: 2px; opacity: 0; pointer-events: none;
-    background: linear-gradient(to bottom, transparent, var(--muted) 50%, transparent) 0 -72px / 100% 72px no-repeat;
-    transition: height 0.35s ease-out, opacity 0.6s; }
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--muted) 70%, transparent) 50%, transparent) 0 -140px / 100% 140px no-repeat;
+    transition: height 0.6s ease-out, opacity 0.8s; }
   .wf-flow[data-flowing]::after { opacity: 1; }
-  @media (prefers-reduced-motion: no-preference) { .wf-flow[data-flowing]::after { animation: wf-rail 1.4s ease-in infinite; } }
-  @keyframes wf-rail { from { background-position: 0 -72px; } to { background-position: 0 calc(var(--reach, 0px) + 72px); } }
-  .wf-dot { transition: border-color 0.2s, background-color 0.2s, color 0.2s, box-shadow 0.2s; }
-  .wf-flow[data-flowing] .wf-start .wf-dot, .wf-flow[data-arrived] .wf-end .wf-dot { border-color: var(--progress); color: var(--progress); }
-  .wf-step:is([data-state='running'], [data-state='passed']) .wf-dot { border-color: var(--progress); }
-  .wf-step[data-state='running'] .wf-row { border-color: var(--progress); box-shadow: inset 0 0 0 1px var(--progress); }
-  .wf-step[data-state='waiting'] .wf-dot { border: 2px dashed var(--progress); }
-  .wf-step[data-state='failed'] .wf-dot { border-color: var(--error); background: color-mix(in srgb, var(--error) 12%, var(--surface)); color: var(--error); }
-  .wf-step[data-state='failed'] .wf-row { border-color: color-mix(in srgb, var(--error) 50%, var(--app-line)); }
-  @media (prefers-reduced-motion: no-preference) {
-    .wf-step[data-state='running'] .wf-dot { animation: wf-pulse 0.8s ease-in-out infinite alternate; }
-    .wf-step[data-state='running'] .wf-dot .icon { animation: wf-drop 0.8s ease-in-out infinite; }
-    .wf-step[data-state='waiting'] .wf-dot { animation: wf-pulse 1.6s ease-in-out infinite alternate; }
-  }
-  @keyframes wf-pulse { to { box-shadow: 0 0 0 5px color-mix(in srgb, var(--progress) 25%, transparent); } }
-  @keyframes wf-drop { 0% { translate: 0 -3px; opacity: 0.5; } 50% { translate: 0 0; opacity: 1; } 100% { translate: 0 3px; opacity: 0.5; } }
+  @media (prefers-reduced-motion: no-preference) { .wf-flow[data-flowing]::after { animation: wf-rail 3s ease-in-out infinite; } }
+  @keyframes wf-rail { from { background-position: 0 -140px; } to { background-position: 0 calc(var(--reach, 0px) + 140px); } }
+  .wf-step[data-failed] .wf-dot { border-color: var(--error); background: color-mix(in srgb, var(--error) 12%, var(--surface)); color: var(--error); }
+  .wf-step[data-failed] .wf-row { border-color: color-mix(in srgb, var(--error) 50%, var(--app-line)); }
+  .wf-runbox { display: grid; justify-items: center; align-content: center; gap: 0.45rem; min-height: 190px; padding: 1.5rem 1rem; border: 2px solid var(--app-line); border-radius: 12px; text-align: center; }
+  .wf-runbox[hidden], .wf-bigdrop[hidden] { display: none; }
+  .wf-runbox strong { font-size: 1.1rem; }
+  .wf-bar { position: relative; overflow: hidden; width: min(22rem, 100%); height: 6px; border-radius: 3px; background: var(--app-line); }
+  .wf-bar > span { position: absolute; inset: 0 auto 0 0; width: var(--done, 0%); border-radius: inherit; background: var(--local); transition: width 0.4s ease-out; }
+  .wf-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 60%, transparent), transparent) -40% 0 / 40% 100% no-repeat; }
+  @media (prefers-reduced-motion: no-preference) { .wf-bar::after { animation: wf-bar 1.8s ease-in-out infinite; } }
+  @keyframes wf-bar { to { background-position: 140% 0; } }
   .wf[data-view='run'] .wf-row { cursor: default; }
   .wf[data-view='run'] .wf-row:hover { background: var(--surface); }
   .wf[data-view='run'] .wf-row-acts { display: none; }

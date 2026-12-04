@@ -48,6 +48,8 @@ export function initWorkflowApp() {
   let outputs: Output[] = [];
   let runs = 0;
   let controller: AbortController | undefined;
+  let runTotal = 0;
+  let runName = '';
 
   function sync() {
     const running = !!controller;
@@ -118,27 +120,35 @@ export function initWorkflowApp() {
     const rows = stepRows();
     rows.forEach((row, i) => {
       const here = at(i);
-      const state = here.some(c => c.state === 'running') ? 'running'
-        : here.length ? 'waiting'
-        : controller && i < deepest ? 'passed'
-        : stuck(i).length ? 'failed' : '';
-      if (state) row.dataset.state = state;
-      else delete row.dataset.state;
-      row.removeAttribute('data-running');
+      row.toggleAttribute('data-failed', !here.length && stuck(i).length > 0);
       failures(row.querySelector('[data-select]')!, stuck(i));
     });
-    if (!controller) { flow.removeAttribute('data-flowing'); flow.removeAttribute('data-arrived'); return; }
+    showProgress(all);
+    if (!controller) { flow.removeAttribute('data-flowing'); return; }
     const target = (deepest >= rows.length ? $('[data-end]') : rows[deepest])?.querySelector<HTMLElement>('.wf-dot');
     const top = flow.getBoundingClientRect().top;
     flow.style.setProperty('--reach', target && deepest >= 0 ? `${target.getBoundingClientRect().top + target.offsetHeight / 2 - top}px` : '0px');
     flow.toggleAttribute('data-flowing', true);
-    flow.toggleAttribute('data-arrived', deepest >= rows.length);
+  }
+  function showProgress(all: Chip[]) {
+    const box = $('[data-run-box]');
+    box.hidden = !runTotal;
+    $('.wf-bigdrop').hidden = !!runTotal;
+    if (!runTotal) return;
+    const done = runTotal - new Set(all.flatMap(c => c.origin)).size;
+    $('[data-run-title]').textContent = `Running ${runName}`;
+    $('[data-run-count]').textContent = `${done} of ${plural(runTotal)} done`;
+    const bar = $('[data-run-bar]');
+    bar.setAttribute('aria-valuemax', String(runTotal));
+    bar.setAttribute('aria-valuenow', String(done));
+    bar.style.setProperty('--done', `${(done / runTotal) * 100}%`);
   }
   let frame = 0;
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); }); };
 
   function select(files: File[]) {
-    if (controller || !files.length) return;
+    if (!files.length) return;
+    if (controller) { status.textContent = 'Files can be added again when the workflow has finished.'; return; }
     if (builder.view() !== 'run') builder.setView('run');
     selected.push(...files);
     render();
@@ -150,8 +160,9 @@ export function initWorkflowApp() {
 
   const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
   root.addEventListener('dragover', e => {
-    if (!hasFiles(e) || controller) return;
+    if (!hasFiles(e)) return;
     e.preventDefault();
+    if (controller) { e.dataTransfer!.dropEffect = 'none'; return; }
     root.classList.add('wf-over');
   });
   root.addEventListener('dragleave', e => {
@@ -305,6 +316,8 @@ export function initWorkflowApp() {
     failed = [];
     live.clear();
     deepest = -1;
+    runTotal = batch.length;
+    runName = recipe.name;
     flow.style.setProperty('--reach', '0px');
     batch.forEach((file, i) => live.set(i, { id: i, name: file.name, origin: [i], step: -1, state: 'queued' }));
     controller = new AbortController();
@@ -373,6 +386,7 @@ export function initWorkflowApp() {
       }
       live.clear();
       controller = undefined;
+      runTotal = 0;
       if (frame) cancelAnimationFrame(frame), frame = 0;
       render();
       sync();
