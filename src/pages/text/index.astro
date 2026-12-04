@@ -197,13 +197,13 @@ const windows = [
                         </g>
                       </svg>
                       <p class="fx-empty-title">Drop files, or start writing</p>
-                      <button class="btn btn-primary" type="button" data-new><Icon name="new-file" />New file</button>
+                      <button class="btn btn-primary" type="button" data-open><Icon name="upload" />Choose files</button>
                       <div class="fx-empty-actions">
-                        <button class="btn" type="button" data-open><Icon name="upload" />Choose files</button>
+                        <button class="btn" type="button" data-new><Icon name="new-file" />New file</button>
                         <button class="btn" type="button" data-paste><Icon name="paste" />Paste from clipboard</button>
                       </div>
                       <p class="fx-empty-hint">Text up to 50 MB · JavaScript up to 10 MB · drop folders to add every file inside.</p>
-                      <p class="fx-empty-hint fx-keys" id="fx-keys">Tab inserts two spaces; press Esc, then Tab, to leave the editor. Ctrl/Cmd+S downloads, Ctrl/Cmd+Shift+F formats JSON, Alt+W closes the tab, Ctrl/Cmd+Alt+N opens a new file.</p>
+                      <p class="visually-hidden" id="fx-keys">Tab inserts two spaces; press Esc, then Tab, to leave the editor.</p>
                     </div>
                   )}
                 </div>
@@ -250,6 +250,7 @@ const windows = [
               <div class="fx-btns">
                 <button class="fx-btn fx-primary" type="button" data-act="format" title="Format JSON (Ctrl/Cmd+Shift+F)"><Icon name="braces" /><span>Format</span></button>
                 <button class="fx-btn" type="button" data-act="minify-json">Minify</button>
+                <button class="fx-btn" type="button" data-act="sort-json" title="Sort object keys A→Z at every level">Sort keys</button>
                 <button class="fx-btn" type="button" data-act="validate"><Icon name="check" /><span>Validate</span></button>
               </div>
               <p class="fx-json-info"><button class="fx-sb-btn" type="button" data-json-state></button><span data-json-size></span></p>
@@ -288,6 +289,19 @@ const windows = [
                 <div><dt>Lines</dt><dd data-count-lines></dd></div>
                 <div><dt>Characters</dt><dd data-count-chars></dd></div>
               </dl>
+            </SidebarSection>
+
+            <SidebarSection class="fx-sec" data-text-edits aria-labelledby="fx-h-edit" hidden>
+              <h2 class="fx-sec-title" id="fx-h-edit">Edit</h2>
+              <p class="fx-side-note">Changes the selection, or the whole document. Undo with Ctrl/Cmd+Z.</p>
+              <div class="fx-btns">
+                <button class="fx-btn" type="button" data-edit="trim">Trim line ends</button>
+                <button class="fx-btn" type="button" data-edit="no-empty">Remove empty lines</button>
+                <button class="fx-btn" type="button" data-edit="sort">Sort lines</button>
+                <button class="fx-btn" type="button" data-edit="unique">Remove duplicate lines</button>
+                <button class="fx-btn" type="button" data-edit="upper">UPPERCASE</button>
+                <button class="fx-btn" type="button" data-edit="lower">lowercase</button>
+              </div>
             </SidebarSection>
 
             <SidebarSection class="fx-sec" aria-labelledby="fx-h-doc">
@@ -639,7 +653,6 @@ const windows = [
   .fx-empty-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center; }
   .fx-empty-actions .btn { padding: 0.45rem 0.9rem; font-size: 0.88rem; }
   .fx-empty-hint { margin: 0; max-width: 46ch; color: var(--muted); font-size: 0.85rem; }
-  .fx-empty-hint.fx-keys { font-size: 0.78rem; }
 
   /* Output panel */
   .fx-panel { border-top: 1px solid var(--app-line); background: var(--surface); }

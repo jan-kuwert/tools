@@ -4,6 +4,7 @@ import { jsonErrorAt } from './json-locate';
 import type * as Highlight from './highlight';
 import type * as Markdown from './markdown';
 import { diffLines, diffWords, sortJsonKeys } from './diff';
+import { textEdits, type TextEdit } from './text-edit';
 import { resizable } from './resize';
 import { downloadBlob, el, formatBytes, sniff, UserError } from './tool';
 
@@ -930,7 +931,8 @@ export function initTextApp(): void {
     $('[data-type-note]').textContent = active === DIFF ? 'Comparison view.' : !it ? 'Open, paste or create a document to see its tools.' : !text ? `${TYPE_LABEL[it.sniffed]}: no text tools.` : '';
     const panel = text ? (PANELS.includes(it.type!) ? it.type : 'text') : undefined;
     $$('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== panel));
-    ['validate', 'minify-json', 'format', 'minify-js'].forEach((a) => ($<HTMLButtonElement>(`[data-act="${a}"]`).disabled = busy || !text));
+    $('[data-text-edits]').hidden = !text;
+    ['validate', 'minify-json', 'sort-json', 'format', 'minify-js'].forEach((a) => ($<HTMLButtonElement>(`[data-act="${a}"]`).disabled = busy || !text));
     $<HTMLButtonElement>('[data-copy]').disabled = !text;
     $<HTMLButtonElement>('[data-download]').disabled = !it;
     renderCompareChoices();
@@ -976,7 +978,7 @@ export function initTextApp(): void {
     return it;
   }
 
-  async function runJson(action: 'format' | 'minify' | 'validate') {
+  async function runJson(action: 'format' | 'minify' | 'sort' | 'validate') {
     if (busy) return;
     try {
       const it = needText();
@@ -996,10 +998,10 @@ export function initTextApp(): void {
       }
       if (action === 'validate') return log('ok', `${it.name} is valid JSON.`);
       const minify = action === 'minify';
-      const result = formatJson(text, minify ? '' : INDENTS[checkedValue('indent')]);
-      const o = addOutput(`${stem(it.name)}${minify ? '.min' : ''}.json`, result);
+      const result = formatJson(action === 'sort' ? sortJsonKeys(text) : text, minify ? '' : INDENTS[checkedValue('indent')]);
+      const o = addOutput(`${stem(it.name)}${minify ? '.min' : action === 'sort' ? '.sorted' : ''}.json`, result);
       o.json = { ok: true };
-      log('ok', `${minify ? 'Minified' : 'Formatted'} ${it.name} → ${o.name}: ${formatBytes(it.size)} → ${formatBytes(o.size)}.`);
+      log('ok', `${minify ? 'Minified' : action === 'sort' ? 'Sorted keys of' : 'Formatted'} ${it.name} → ${o.name}: ${formatBytes(it.size)} → ${formatBytes(o.size)}.`);
     } catch (err) {
       fail(err);
     } finally {
@@ -1321,6 +1323,7 @@ export function initTextApp(): void {
   const acts: Record<string, () => void> = {
     validate: () => runJson('validate'),
     'minify-json': () => runJson('minify'),
+    'sort-json': () => runJson('sort'),
     format: () => runJson('format'),
     'minify-js': runJs,
     compare: () => void compareChosen(),
@@ -1574,6 +1577,17 @@ export function initTextApp(): void {
     container: root,
   });
   $$('[data-act]').forEach((b) => b.addEventListener('click', () => acts[b.dataset.act!]()));
+  // Edits replace the selection (or the whole document) through insert(), so Ctrl/Cmd+Z undoes them.
+  $$('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+    if (!curText()) return;
+    ta.focus();
+    if (ta.selectionStart === ta.selectionEnd) ta.select();
+    const before = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+    const after = textEdits[b.dataset.edit as TextEdit](before);
+    if (after === before) return say('Nothing to change.');
+    insert(after);
+    say(`${b.textContent}: done.`, 'ok');
+  }));
   $('[data-sel-clear]').addEventListener('click', () => {
     ticked.clear();
     renderExplorer();
