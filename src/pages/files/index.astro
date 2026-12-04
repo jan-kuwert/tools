@@ -16,10 +16,9 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
       <header class="fl-top" data-top>
         <AppBar part="switch" current="files" />
         <div class="fl-acts">
-          <button class="fl-btn" type="button" data-open title="Open files"><Icon name="plus" /><span>Open files</span></button>
-          <button class="fl-btn" type="button" data-open-folder title="Open a folder with everything in it"><Icon name="folder" /><span>Open folder</span></button>
+          <button class="fl-btn" type="button" data-open title="Add files"><Icon name="plus" /><span>Add files</span></button>
+          <button class="fl-btn" type="button" data-open-folder title="Add a folder with everything in it"><Icon name="folder" /><span>Add folder</span></button>
           <button class="fl-btn" type="button" data-remove disabled title="Remove the selected files from the list"><Icon name="trash" /><span>Remove</span></button>
-          <button class="fl-btn" type="button" data-clear disabled title="Remove all files from the list"><Icon name="xmark" /><span>Clear all</span></button>
           <label class="fl-sort"><span class="fl-label">Sort</span>
             <select data-sort>
               <option value="manual">Manual order</option>
@@ -34,6 +33,7 @@ const vars = ['name', 'ext', 'id', 'date', 'today', 'size'].map((v) => `{${v}}`)
           </label>
           <span class="fl-grow"></span>
           <button class="fl-btn" type="button" data-download-all disabled title="Download every file as one ZIP"><Icon name="download" /><span>Download all</span></button>
+          <button class="fl-btn" type="button" data-clear disabled aria-label="Clear all" title="Remove all files from the list"><Icon name="xmark" /></button>
           <button class="fl-btn" type="button" data-toggle-inspector aria-expanded="false" aria-controls="fl-inspector" title="Show or hide Rename and Archive"><Icon name="sidebar" /><span>Rename &amp; archive</span></button>
           <AppBar part="actions" />
         </div>

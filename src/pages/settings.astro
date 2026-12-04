@@ -3,7 +3,13 @@ import Base from '../layouts/Base.astro';
 import SettingsForm from '../components/SettingsForm.astro';
 ---
 <Base title="Settings · Tools">
-  <h1>Settings</h1>
-  <p class="muted">Saved in this browser only. Documents and upload consent are never saved.</p>
-  <div class="panel"><SettingsForm /></div>
+  <div class="settings-page">
+    <h1>Settings</h1>
+    <SettingsForm />
+  </div>
 </Base>
+
+<style>
+  .settings-page { max-width: 40rem; margin-inline: auto; }
+  .settings-page h1 { margin-bottom: 1.5rem; }
+</style>

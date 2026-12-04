@@ -69,15 +69,16 @@ const windows = [
       <header class="fx-top">
         <AppBar part="switch" current="text" />
         <button class="fx-ib fx-side-toggle" type="button" data-toggle-explorer aria-expanded="true" aria-controls="fx-explorer" aria-label="Explorer" title="Show or hide the Explorer"><Icon name="sidebar" /></button>
-        <span class="fx-msg" data-msg role="status" aria-live="polite"></span>
-        <progress data-progress max="1" hidden aria-label="Progress"></progress>
         <div class="fx-top-actions">
           <button class="fx-btn" type="button" data-new title="New text document"><Icon name="new-file" /><span>New</span></button>
           <button class="fx-btn" type="button" data-open title="Open files"><Icon name="folder" /><span>Open</span></button>
           <button class="fx-btn" type="button" data-paste title="Paste text from the clipboard"><Icon name="paste" /><span>Paste</span></button>
-          <button class="fx-ib fx-side-toggle fx-tools-toggle" type="button" data-toggle-tools aria-expanded="true" aria-controls="fx-tools" aria-label="Tools" title="Show or hide the Tools"><Icon name="sidebar" /></button>
-          <AppBar part="actions" />
         </div>
+        <span class="fx-grow"></span>
+        <span class="fx-msg" data-msg role="status" aria-live="polite"></span>
+        <progress data-progress max="1" hidden aria-label="Progress"></progress>
+        <button class="fx-ib fx-side-toggle fx-tools-toggle" type="button" data-toggle-tools aria-expanded="true" aria-controls="fx-tools" aria-label="Tools" title="Show or hide the Tools"><Icon name="sidebar" /></button>
+        <AppBar part="actions" />
         <input type="file" multiple data-input hidden />
       </header>
 
@@ -367,8 +368,8 @@ const windows = [
   /* Top bar */
   .fx .segmented span { padding: 0.2rem 0.65rem; border-radius: 7px; font-size: 0.84rem; }
   .fx-top-actions { display: flex; align-items: center; gap: 0.15rem; margin-left: 0.5rem; }
-  /* Last status message, muted, between the switcher and the actions. */
-  .fx-top .fx-msg { margin-left: auto; font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
+  /* Last status message, muted, right-aligned before the app actions. */
+  .fx-top .fx-msg { font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
   .fx-top progress { width: 80px; height: 6px; accent-color: var(--accent); }
   .fx-side-toggle[aria-expanded='true'] { background: var(--fx-hover); color: var(--fg); }
   /* The Tools sidebar sits on the right: mirror the sidebar glyph. */

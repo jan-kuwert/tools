@@ -592,9 +592,13 @@ export function initTextApp(): void {
     if (!open.includes(id)) open.push(id);
     active = id;
     showActive();
+    // Scroll only the Explorer's own scroller, never the page around the app.
     const row = filesEl.querySelector<HTMLElement>(`[data-id="${id}"]`);
-    if (row && (row.offsetTop < filesEl.scrollTop || row.offsetTop + row.offsetHeight > filesEl.scrollTop + filesEl.clientHeight)) {
-      filesEl.scrollTop = row.offsetTop - filesEl.clientHeight / 2;
+    const box = filesEl.closest<HTMLElement>('.sidebar-scroll')!;
+    if (row) {
+      const r = row.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - box.clientHeight / 2;
     }
     if (drawers.matches && !stay) setExplorer(false);
     if (focus) (cur()?.text !== undefined ? ta : hex).focus();

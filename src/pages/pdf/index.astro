@@ -18,7 +18,7 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
     <section class="pdf-app" data-pdf-app data-sidebar-layout data-empty aria-label="PDF">
       <header class="pa-tb">
         <AppBar part="switch" current="pdf" />
-        <button class="pa-tool" type="button" data-open title="Open or add PDFs and images"><Icon name="plus" /><span class="pa-tool-label">Add</span></button>
+        <button class="pa-tool" type="button" data-open title="Add PDFs and images"><Icon name="plus" /><span class="pa-tool-label">Add files</span></button>
         <div class="pa-viewseg" role="radiogroup" aria-label="View">
           <label title="Pages: read continuously (G)"><input type="radio" name="pa-view" value="pages" checked /><span><Icon name="pdf" /><span class="pa-tool-label">Pages</span></span></label>
           <label title="Grid: overview of all pages (G)"><input type="radio" name="pa-view" value="grid" /><span><Icon name="grid" /><span class="pa-tool-label">Grid</span></span></label>
@@ -52,7 +52,7 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
 
       <div class="pa-body">
         <Sidebar id="pdf-pages" side="left" class="pa-side" aria-label="Files and pages">
-          <SidebarSection class="pa-thumbs" data-side>
+          <SidebarSection class="pa-thumbs">
             <div class="pa-legend">
               <ul class="pa-legend-files" data-legend aria-label="Files"></ul>
               <p class="pa-legend-bar"><span data-legend-note></span><button class="pa-link" type="button" data-group>Group by file</button></p>
@@ -302,7 +302,9 @@ const sheets = [[70, 210, -14], [120, 190, -6], [175, 180, 3], [905, 175, 8], [9
 
   /* Sidebar: file legend, then the page thumbnails in output order. */
   .pa-side { border-right: 1px solid var(--app-line); }
-  .pa-thumbs { position: relative; min-height: 0; }
+  /* The sidebar's scroller hosts the thumbnails' drop indicator and autoscroll (pdf-app reorderable). */
+  .pa-side > .sidebar-scroll { position: relative; }
+  .pa-thumbs { min-height: 0; }
   .pa-hint { margin: 0.5rem 0.25rem; font-size: 0.75rem; color: var(--muted); }
   .pa-legend { display: grid; gap: 0.15rem; padding-bottom: 0.4rem; margin-bottom: 0.25rem; border-bottom: 1px solid var(--app-line); }
   .pa-legend-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }

@@ -1326,7 +1326,7 @@ function applyMode(mode: string | null) {
       return true;
     };
   } else if (mode === 'flip') {
-    const group = root!.querySelector('[data-flip]')!.closest('.ie-tb-group');
+    const group = root!.querySelector('[data-transform]');
     flash(group);
     afterLoad = () => {
       root!.querySelector<HTMLButtonElement>('[data-rotate-left]')!.focus();

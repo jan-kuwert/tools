@@ -127,7 +127,7 @@ export function initPdfApp(): void {
   const root = document.querySelector<HTMLElement>('[data-pdf-app]')!;
   const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
   const input = $<HTMLInputElement>('[data-input]');
-  const side = $('[data-side]');
+  const side = $('.pa-side > .sidebar-scroll');
   const legendList = $('[data-legend]');
   const legendNote = $('[data-legend-note]');
   const thumbList = $<HTMLOListElement>('[data-thumbs]');

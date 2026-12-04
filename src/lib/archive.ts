@@ -14,19 +14,20 @@ export const safeEntryName = (raw: string) => raw
   .filter((s) => s && s !== '.' && s !== '..' && !/^[a-z]:$/i.test(s))
   .join('/');
 
-/** Keep folder hierarchies intact; files conflicting with folders or other files get a suffix. */
+/** Keep folder hierarchies intact; files conflicting with folders or other files get a suffix.
+ *  Compared case-insensitively: macOS and Windows would merge `A.png` and `a.png` on extraction. */
 export function archiveFiles(entries: { file: File; dir: string }[]): ArchiveFile[] {
   const names = entries.map((e, i) => safeEntryName(`${e.dir}/${e.file.name}`) || `file-${i + 1}`);
   const dirs = new Set<string>();
   for (const name of names) {
-    for (let i = name.indexOf('/'); i !== -1; i = name.indexOf('/', i + 1)) dirs.add(name.slice(0, i));
+    for (let i = name.indexOf('/'); i !== -1; i = name.indexOf('/', i + 1)) dirs.add(name.slice(0, i).toLowerCase());
   }
   const used = new Set<string>();
   return entries.map((e, i) => {
     const base = names[i];
     let name = base;
-    for (let k = 2; used.has(name) || dirs.has(name); k++) name = base.replace(/(\.[^./]*)?$/, ` (${k})$1`);
-    used.add(name);
+    for (let k = 2; used.has(name.toLowerCase()) || dirs.has(name.toLowerCase()); k++) name = base.replace(/(\.[^./]*)?$/, ` (${k})$1`);
+    used.add(name.toLowerCase());
     return { name, blob: e.file, mtime: e.file.lastModified };
   });
 }

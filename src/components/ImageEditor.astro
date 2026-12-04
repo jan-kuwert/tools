@@ -19,24 +19,14 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
         </div>
         <div class="ie-tb-group">
           <label class="ie-tool" title="Add images">
-            <Icon name="plus" /><span class="ie-tool-label ie-short">Add</span>
+            <Icon name="plus" /><span class="ie-tool-label ie-short">Add files</span>
             <input class="visually-hidden" type="file" accept={accept} multiple data-add aria-label="Add images" />
           </label>
-        </div>
-        <div class="ie-tb-group">
           <button class="ie-tool" type="button" data-arrange aria-pressed="false" disabled aria-label="Arrange and merge" title="Arrange several images side by side and merge them into one">
             <Icon name="grid" /><span class="ie-tool-label ie-short">Arrange &amp; merge</span>
           </button>
         </div>
         <div class="ie-tb-group ie-edit">
-          <button class="ie-tool" type="button" data-needs-image data-rotate-left aria-label="Rotate left" title="Rotate left"><Icon name="rotate-left" /></button>
-          <button class="ie-tool" type="button" data-needs-image data-rotate-right aria-label="Rotate right" title="Rotate right"><Icon name="rotate-right" /></button>
-          <button class="ie-tool" type="button" data-needs-image data-flip aria-label="Flip horizontally" title="Flip horizontally (mirror left ↔ right)"><Icon name="flip" /></button>
-          <button class="ie-tool" type="button" data-needs-image data-flip-v aria-label="Flip vertically" title="Flip vertically (mirror top ↕ bottom)"><Icon name="flip" class="ie-flip-v" /></button>
-        </div>
-        <div class="ie-tb-group ie-edit">
-          <button class="ie-tool" type="button" data-crop-apply disabled aria-label="Crop to selection" title="Crop to selection (Enter)"><Icon name="crop" /></button>
-          <button class="ie-tool" type="button" data-cut disabled aria-label="Cut out selection" title="Cut out selection: make it transparent (Delete)"><Icon name="scissor" /></button>
           <button class="ie-tool" type="button" data-undo disabled aria-label="Undo" title="Undo crop, cut or background removal (Ctrl+Z / ⌘Z)"><Icon name="undo" /></button>
           <button class="ie-tool" type="button" data-redo disabled aria-label="Redo" title="Redo (Shift+Ctrl+Z / ⇧⌘Z)"><Icon name="redo" /></button>
         </div>
@@ -45,16 +35,6 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
           <input type="range" name="zoom" min="1" max="8" step="0.01" value="1" aria-label="Zoom" data-needs-image />
           <button class="ie-tool" type="button" data-needs-image data-zoom-in aria-label="Zoom in" title="Zoom in"><Icon name="zoom-in" /></button>
           <button class="ie-tool" type="button" data-needs-image data-reset aria-label="Reset the selection" title="Reset the selection"><Icon name="restart" /></button>
-        </div>
-        <div class="ie-tb-group ie-edit">
-          <button class="ie-tool ie-cloud" type="button" data-remove-bg data-needs-image disabled aria-label="Remove background" title={bgTip} data-tip={bgTip} data-ready={cloudReady || undefined}>
-            <Icon name="cloud" /><span class="ie-tool-label">Remove background</span>
-          </button>
-        </div>
-        <div class="ie-tb-group ie-edit">
-          <button class="ie-tool" type="button" data-needs-image data-meta-open aria-label="Edit metadata" title="Edit metadata: date, location, camera and more">
-            <Icon name="tag" /><span class="ie-tool-label">Metadata</span>
-          </button>
         </div>
         <div class="ie-tb-group ie-tb-end ie-edit">
           <button class="ie-tool" type="button" data-needs-image data-remove-image aria-label="Remove this image from the editor" title="Remove this image"><Icon name="xmark" /></button>
@@ -159,6 +139,19 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
         <p class="warn-box" data-arr-warn hidden></p>
       </SidebarSection>
       <div class="ie-edit">
+      <SidebarSection aria-labelledby="ie-tools-title">
+        <h3 id="ie-tools-title">Edit</h3>
+        <div class="ie-tool-grid" data-transform>
+          <button class="ie-tool" type="button" data-needs-image data-rotate-left title="Rotate left"><Icon name="rotate-left" /><span>Rotate left</span></button>
+          <button class="ie-tool" type="button" data-needs-image data-rotate-right title="Rotate right"><Icon name="rotate-right" /><span>Rotate right</span></button>
+          <button class="ie-tool" type="button" data-needs-image data-flip title="Flip horizontally (mirror left ↔ right)"><Icon name="flip" /><span>Flip horizontal</span></button>
+          <button class="ie-tool" type="button" data-needs-image data-flip-v title="Flip vertically (mirror top ↕ bottom)"><Icon name="flip" class="ie-flip-v" /><span>Flip vertical</span></button>
+          <button class="ie-tool" type="button" data-crop-apply disabled title="Crop to selection (Enter)"><Icon name="crop" /><span>Crop</span></button>
+          <button class="ie-tool" type="button" data-cut disabled title="Cut out selection: make it transparent (Delete)"><Icon name="scissor" /><span>Cut out</span></button>
+          <button class="ie-tool" type="button" data-needs-image data-meta-open title="Edit metadata: date, location, camera and more"><Icon name="tag" /><span>Metadata</span></button>
+          <button class="ie-tool ie-cloud" type="button" data-remove-bg data-needs-image disabled aria-label="Remove background" title={bgTip} data-ready={cloudReady || undefined}><Icon name="cloud" /><span>Remove background</span></button>
+        </div>
+      </SidebarSection>
       <SidebarSection as="fieldset">
         <legend>Aspect ratio</legend>
         <div class="ie-chips">
@@ -313,9 +306,11 @@ const bgTip = cloudReady ? 'Uploads this image to our EU server; asks first' : '
   .ie-title { padding-left: 0; }
   .ie-tb-group.ie-tb-actions { border-left: 0; padding-left: 0; }
   .ie-zoom input { width: 6rem; }
-  /* Keep the toolbar on one line: short labels go first, the cloud action keeps its label longest. */
-  @container (max-width: 1320px) { .ie-short, .ie-tb .ab-label { display: none; } }
-  .ie-cloud { position: relative; }
+  /* Keep the toolbar on one line: short labels go first. */
+  @container (max-width: 760px) { .ie-short, .ie-tb .ab-label { display: none; } }
+  .ie-tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; }
+  .ie-tool-grid .ie-tool { justify-content: flex-start; min-width: 0; border: 1px solid var(--app-line); font-size: 0.84rem; }
+  .ie-tool-grid .ie-tool > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 
   .ie-stage { position: relative; flex: 1; min-height: 0; }
   .ie-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }

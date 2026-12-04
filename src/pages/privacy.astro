@@ -2,26 +2,38 @@
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import ModeBadge from '../components/ModeBadge.astro';
-import { categories, href, tools } from '../tools';
+import { categories, href, modes, tools } from '../tools';
 ---
 <Base title="Privacy · Tools">
-  <a slot="home-link" class="corner corner-tl" href={href()}>All tools</a>
-  <div class="prose">
+  <a slot="home-link" class="corner corner-tl" href={href()}><Icon name="arrow-left" />All tools</a>
+  <div class="prose privacy">
     <h1>Privacy</h1>
-    <p>Every tool is labelled with where your file is processed.</p>
+    <p class="lead">Every tool is marked with where your file is processed: <strong>{modes.local.name}</strong> or <strong>{modes.cloud.name}</strong>.</p>
 
-    <h2><ModeBadge mode="local" label /></h2>
-    <p>The file is opened and processed by JavaScript running in your browser tab. File contents and file names are never sent anywhere: not to our servers, not to analytics, not into URLs or error reports. You can verify this in your browser's developer tools (Network tab) while using a tool. Results are created in memory and downloaded directly.</p>
-    <p>Closing or clearing the tool releases our references to your file. This is not a secure-erase guarantee against your browser's memory, operating-system swap, extensions or malware on your device.</p>
+    <div class="pv-modes">
+      <section class="pv-mode" aria-labelledby="pv-local">
+        <header>
+          <span class="pv-tile"><Icon name={modes.local.icon} /></span>
+          <h2 id="pv-local">{modes.local.name}<small>{modes.local.detail}</small></h2>
+        </header>
+        <p>The file is opened and processed by JavaScript running in your browser tab. File contents and file names are never sent anywhere: not to our servers, not to analytics, not into URLs or error reports. You can verify this in your browser's developer tools (Network tab) while using a tool. Results are created in memory and downloaded directly.</p>
+        <p class="muted">Closing or clearing the tool releases our references to your file. This is not a secure-erase guarantee against your browser's memory, operating-system swap, extensions or malware on your device.</p>
+      </section>
 
-    <h2><ModeBadge mode="cloud" label /></h2>
-    <p>Some tasks need more computing power than a browser offers. Before each upload you are asked to confirm; that answer is never remembered.</p>
-    <ul>
-      <li>Your file is sent over HTTPS directly to our processing service on Google Cloud Run in Belgium (<code>europe-west1</code>).</li>
-      <li>It is processed in memory and discarded when the result is returned. No storage bucket, history, or cached result exists.</li>
-      <li>We log operational metadata only: time, response status, size and duration. The hosting provider processes connection metadata such as your IP address.</li>
-      <li>Your file is not used to train models and is not sent to third-party AI services.</li>
-    </ul>
+      <section class="pv-mode" aria-labelledby="pv-cloud">
+        <header>
+          <span class="pv-tile"><Icon name={modes.cloud.icon} /></span>
+          <h2 id="pv-cloud">{modes.cloud.name}<small>{modes.cloud.detail}</small></h2>
+        </header>
+        <p>Some tasks need more computing power than a browser offers. Before each upload you are asked to confirm; that answer is never remembered.</p>
+        <ul>
+          <li>Your file is sent over HTTPS directly to our processing service on Google Cloud Run in Belgium (<code>europe-west1</code>).</li>
+          <li>It is processed in memory and discarded when the result is returned. No storage bucket, history, or cached result exists.</li>
+          <li>We log operational metadata only: time, response status, size and duration. The hosting provider processes connection metadata such as your IP address.</li>
+          <li>Your file is not used to train models and is not sent to third-party AI services.</li>
+        </ul>
+      </section>
+    </div>
 
     <h2>Which tools use the cloud?</h2>
     <table class="tool-table">
@@ -38,13 +50,25 @@ import { categories, href, tools } from '../tools';
     <p>The GPX map has no background map unless you choose one. If you pick <em>Map</em> or <em>Satellite</em>, map images are loaded from OpenStreetMap or Esri. Those servers then see which area you are viewing and your IP address, as with any website that shows a map. Your GPX file itself is never sent.</p>
 
     <h2>Stored on your device</h2>
-    <p>Your preferences are kept in browser local storage and can be reset on the <a href="../settings/">settings page</a>. Saved <a href={href('workflows')}>workflows</a> are also kept in this browser; you can delete them in the builder. They contain step settings, not the files you process. No cookies, no tracking.</p>
+    <p>Your preferences are kept in browser local storage and can be reset on the <a href={href('settings')}>settings page</a>. Saved <a href={href('workflows')}>workflows</a> are also kept in this browser; you can delete them in the builder. They contain step settings, not the files you process. No cookies, no tracking.</p>
   </div>
 </Base>
 
 <style>
-  .prose { margin-inline: auto; }
-  .prose h2 { margin-top: 2.5rem; }
+  .privacy { max-width: 46rem; margin-inline: auto; }
+  .lead { font-size: 1.05rem; color: var(--muted); margin: 0 0 1.5rem; }
+  .lead strong { color: var(--fg); }
+  .privacy > h2 { margin-top: 2.5rem; }
+  .pv-modes { display: grid; gap: 1rem; }
+  .pv-mode { padding: 1.1rem 1.25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+  .pv-mode header { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
+  .pv-mode h2 { display: grid; margin: 0; font-size: 1.15rem; }
+  .pv-mode h2 small { color: var(--muted); font-size: 0.85rem; font-weight: 500; letter-spacing: 0; }
+  .pv-mode p, .pv-mode ul { margin: 0 0 0.75rem; }
+  .pv-mode > :last-child { margin-bottom: 0; }
+  .pv-mode li + li { margin-top: 0.35rem; }
+  .pv-tile { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 12px; background: var(--surface-2); color: var(--fg); flex: none; }
+  .pv-tile :global(svg) { width: 22px; height: 22px; }
   .tool-table tbody td:first-child { border-left: 3px solid var(--cat); padding-left: 0.75rem; }
   .cat-row th {
     padding: 1.1rem 0.75rem 0.4rem; border-bottom: 0; color: var(--cat);

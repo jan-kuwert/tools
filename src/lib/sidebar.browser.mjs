@@ -54,7 +54,7 @@ export default async function checkSidebars() {
     await checkWidth(Number(handle.getAttribute('aria-valuemax')));
     handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await checkWidth(320);
-    const left = sidebar.dataset.side === 'left';
+    const left = sidebar.dataset.sidebarSide === 'left';
     key(left ? 'ArrowRight' : 'ArrowLeft');
     await checkWidth(336);
     key(left ? 'ArrowLeft' : 'ArrowRight');

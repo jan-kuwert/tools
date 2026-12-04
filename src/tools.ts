@@ -1,4 +1,10 @@
 export type Mode = 'local' | 'cloud';
+
+/** Wording of the local/cloud marker, shared by badges, legends, the workflow builder and the privacy page. */
+export const modes = {
+  local: { icon: 'device', name: 'Local', detail: 'Processed on your device', tip: 'Runs in your browser. Your file is never uploaded.' },
+  cloud: { icon: 'cloud', name: 'Cloud', detail: 'Processed on our EU server', tip: 'Uploaded to our server in Belgium (EU) only after you confirm, then deleted. Nothing is stored.' },
+} as const;
 export type Category = 'images' | 'pdf' | 'audio' | 'files' | 'text' | 'gpx' | 'colors' | 'workflows';
 
 export interface Tool {

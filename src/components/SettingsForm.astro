@@ -1,56 +1,89 @@
 ---
 // Preferences form, used by the settings page and the home page's Settings dialog. One per page.
+import Icon from './Icon.astro';
 import { choiceLabel, RATIOS, SIZES } from '../lib/editor';
+import { href } from '../tools';
 ---
-<form class="options settings-form" data-settings>
-  <fieldset>
-    <legend>Theme</legend>
-    <div class="segmented">
-      <label><input type="radio" name="theme" value="system" checked /><span>System</span></label>
-      <label><input type="radio" name="theme" value="light" /><span>Light</span></label>
-      <label><input type="radio" name="theme" value="dark" /><span>Dark</span></label>
+<form class="settings-form" data-settings>
+  <section class="st-group" aria-labelledby="st-appearance">
+    <h3 id="st-appearance">Appearance</h3>
+    <div class="st-card">
+      <div class="st-row">
+        <span class="st-label" id="st-theme">Theme</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="st-theme">
+          <label><input type="radio" name="theme" value="system" checked /><span>System</span></label>
+          <label><input type="radio" name="theme" value="light" /><span>Light</span></label>
+          <label><input type="radio" name="theme" value="dark" /><span>Dark</span></label>
+        </div>
+      </div>
     </div>
-  </fieldset>
-  <fieldset>
-    <legend>Default image output</legend>
-    <div class="segmented">
-      <label><input type="radio" name="imageFormat" value="image/webp" checked /><span>WebP</span></label>
-      <label><input type="radio" name="imageFormat" value="image/jpeg" /><span>JPEG</span></label>
-      <label><input type="radio" name="imageFormat" value="image/png" /><span>PNG</span></label>
+  </section>
+
+  <section class="st-group" aria-labelledby="st-images">
+    <h3 id="st-images">Images</h3>
+    <div class="st-card">
+      <div class="st-row">
+        <span class="st-label" id="st-format">Output format</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="st-format">
+          <label><input type="radio" name="imageFormat" value="image/webp" checked /><span>WebP</span></label>
+          <label><input type="radio" name="imageFormat" value="image/jpeg" /><span>JPEG</span></label>
+          <label><input type="radio" name="imageFormat" value="image/png" /><span>PNG</span></label>
+        </div>
+      </div>
+      <div class="st-row">
+        <span class="st-label" id="quality-label">Quality</span>
+        <div class="st-quality">
+          <input type="range" name="imageQuality" min="1" max="100" value="82" aria-labelledby="quality-label" />
+          <input type="number" min="1" max="100" step="1" inputmode="numeric" aria-labelledby="quality-label" data-quality-num />
+        </div>
+      </div>
+      <label class="st-row">
+        <span class="st-label">Editor aspect ratio</span>
+        <select name="editorRatio">
+          {RATIOS.filter((id) => id !== 'custom').map((id) => <option value={id}>{choiceLabel(id)}</option>)}
+        </select>
+      </label>
+      <label class="st-row">
+        <span class="st-label">Editor size <small>long side, px</small></span>
+        <select name="editorSize">
+          {SIZES.filter((id) => id !== 'custom').map((id) => <option value={id}>{choiceLabel(id)}</option>)}
+        </select>
+      </label>
     </div>
-  </fieldset>
-  <div class="field">
-    <span id="quality-label">Default image quality</span>
-    <div class="quality">
-      <input type="range" name="imageQuality" min="1" max="100" value="82" aria-labelledby="quality-label" />
-      <input type="number" min="1" max="100" step="1" inputmode="numeric" aria-labelledby="quality-label" data-quality-num />
+  </section>
+
+  <section class="st-group" aria-labelledby="st-privacy">
+    <h3 id="st-privacy">Privacy</h3>
+    <div class="st-card">
+      <div class="st-row">
+        <span class="st-label">Where your files are processed<small>Every tool is marked Local or Cloud.</small></span>
+        <a class="btn" href={href('privacy')}><Icon name="shield" />Privacy</a>
+      </div>
     </div>
-  </div>
-  <div class="row">
-    <label class="field">
-      <span>Default editor aspect ratio</span>
-      <select name="editorRatio">
-        {RATIOS.filter((id) => id !== 'custom').map((id) => <option value={id}>{choiceLabel(id)}</option>)}
-      </select>
-    </label>
-    <label class="field">
-      <span>Default editor size (long side, px)</span>
-      <select name="editorSize">
-        {SIZES.filter((id) => id !== 'custom').map((id) => <option value={id}>{choiceLabel(id)}</option>)}
-      </select>
-    </label>
-  </div>
-  <div class="actions">
+  </section>
+
+  <div class="st-foot">
+    <p class="muted">Saved in this browser only. Documents and upload consent are never saved. <span data-saved role="status" aria-live="polite"></span></p>
     <button class="btn" type="button" data-reset>Reset preferences</button>
-    <span class="muted" data-saved role="status" aria-live="polite"></span>
   </div>
 </form>
 
 <style>
-  .quality { display: flex; gap: 0.75rem; align-items: center; }
-  .quality [type='range'] { flex: 1; }
-  .segmented { justify-self: start; }
-  .quality [type='number'] { width: 5rem; }
+  .settings-form { display: grid; gap: 1.25rem; }
+  .st-group { display: grid; gap: 0.4rem; }
+  .st-group h3 { margin: 0; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .st-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .st-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1rem; min-height: 3.25rem; padding: 0.6rem 0.9rem; }
+  .st-row + .st-row { border-top: 1px solid var(--border); }
+  .st-label { display: grid; font-weight: 600; font-size: 0.92rem; }
+  .st-label small { color: var(--muted); font-size: 0.8rem; font-weight: 400; }
+  .st-row select { min-width: 11rem; height: 36px; }
+  .st-quality { display: flex; gap: 0.6rem; align-items: center; }
+  .st-quality [type='range'] { width: 11rem; }
+  .st-quality [type='number'] { width: 4.5rem; }
+  .st-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .st-foot p { margin: 0; font-size: 0.85rem; }
+  .st-foot .btn { flex: none; }
 </style>
 
 <script>

@@ -36,14 +36,14 @@ const cat = categories.find((c) => c.id === 'workflows')!;
           </span>
           <span class="wf-group" data-only="run">
             <button class="wf-btn" type="button" data-add-files title="Add files to run the workflow on"><Icon name="plus" /><span>Add files</span></button>
-            <button class="wf-btn" type="button" id="clear-batch" hidden title="Remove all files from the list"><Icon name="xmark" /><span>Clear files</span></button>
           </span>
           <span class="wf-grow"></span>
           <span class="wf-group" data-only="run">
             <button class="wf-btn wf-primary" type="button" id="run-batch" disabled><Icon name="play" /><span data-run-label>Run</span></button>
             <button class="wf-btn wf-stop" type="button" id="stop-batch" hidden title="Stop the workflow. Files that aren’t finished go back to the input."><Icon name="stop" /><span>Stop</span></button>
+            <button class="wf-btn wf-icon" type="button" id="clear-batch" hidden aria-label="Clear files" title="Remove all files from the list"><Icon name="xmark" /></button>
           </span>
-          <button class="wf-btn" type="button" data-only="edit" data-toggle-inspector aria-controls="wf-inspector" aria-expanded="false" title="Step settings"><Icon name="sidebar" /><span>Settings</span></button>
+          <button class="wf-btn" type="button" data-only="edit" data-toggle-inspector aria-controls="wf-inspector" aria-expanded="false" title="Step settings"><Icon name="sidebar" /><span>Step settings</span></button>
         </div>
         <AppBar part="actions" />
         <input type="file" data-json hidden accept=".json,application/json" />
@@ -100,14 +100,19 @@ const cat = categories.find((c) => c.id === 'workflows')!;
                 <ol class="wf-steps" data-steps></ol>
                 <div class="wf-node wf-add" data-only="edit">
                   <span class="wf-dot"><Icon name="plus" /></span>
-                  <div class="wf-card">
-                    <span class="wf-label" id="workflow-next-label" data-next-label>Next action</span>
+                  <button class="wf-add-open" type="button" data-add-open aria-expanded="false" aria-controls="wf-add-picker"><Icon name="plus" /><span>Add step</span></button>
+                  <div class="wf-add-picker" id="wf-add-picker" data-add-picker hidden>
+                    <div class="wf-add-head">
+                      <span class="wf-label" id="workflow-next-label" data-next-label>Next action</span>
+                      <button class="wf-ib" type="button" data-add-close aria-label="Close" title="Close (Esc)"><Icon name="xmark" /></button>
+                    </div>
                     <p class="wf-help" data-empty>Choose what should happen to your files first. Each step offers only actions that fit the file type from the step before.</p>
                     <div class="wf-add-row">
                       <span class="wf-search"><Icon name="search" /><input type="text" enterkeyhint="search" data-search placeholder="Search actions" aria-label="Search actions" aria-controls="workflow-next" /></span>
                       <select id="workflow-next" data-next aria-labelledby="workflow-next-label"></select>
-                      <button class="wf-btn wf-solid" type="button" data-add><Icon name="plus" /><span>Add step</span></button>
-                    </div>                  </div>
+                      <button class="wf-btn wf-primary" type="button" data-add><Icon name="plus" /><span>Add</span></button>
+                    </div>
+                  </div>
                 </div>
                 <div class="wf-node wf-end" data-end hidden>
                   <span class="wf-dot"><Icon name="download" /></span>
@@ -314,8 +319,19 @@ const cat = categories.find((c) => c.id === 'workflows')!;
   .wf-dot { z-index: 1; flex: none; align-self: flex-start; display: grid; place-items: center; width: 40px; height: 40px; margin-top: 2px; border-radius: 11px; border: 1px solid var(--app-line); background: color-mix(in srgb, var(--module-color, var(--accent)) 14%, var(--surface)); color: var(--module-color, var(--accent)); }
   .wf-card { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; min-width: 0; padding: 0.55rem 0.75rem; border: 1px solid var(--app-line); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; text-align: left; }
   .wf-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-  .wf-add .wf-card { border-style: dashed; }
-  .wf-add .wf-dot, .wf-end .wf-dot { background: var(--surface); color: var(--muted); }
+  /* Adding a step: a dashed button on the rail that opens the action picker, so it never reads as a step itself. */
+  .wf-add .wf-dot { width: 24px; height: 24px; margin: 10px 8px 0; border-radius: 50%; border-style: dashed; background: var(--app-bg); color: var(--muted); }
+  .wf-add .wf-dot .icon svg { width: 13px; height: 13px; }
+  .wf-end .wf-dot { background: var(--surface); color: var(--muted); }
+  .wf-add-open {
+    flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; height: 44px; padding: 0 1rem;
+    border: 1.5px dashed var(--border); border-radius: 999px; background: none; color: var(--muted);
+    font: inherit; font-weight: 650; cursor: pointer; transition: border-color 0.12s, color 0.12s, background 0.12s;
+  }
+  .wf-add-open:hover:not(:disabled) { border-color: var(--accent); background: var(--app-selected); color: var(--fg); }
+  .wf-add-open:disabled { opacity: 0.5; cursor: default; }
+  .wf-add-picker { flex: 1; display: grid; gap: 0.5rem; min-width: 0; padding: 0.65rem 0.75rem 0.75rem; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--app-line)); border-radius: 12px; background: var(--app-side); box-shadow: var(--shadow); }
+  .wf-add-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 28px; }
   .wf-add-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .wf-search { position: relative; flex: 1 1 10rem; display: flex; }
   .wf-search .icon { position: absolute; left: 0.5rem; top: 50%; translate: 0 -50%; color: var(--muted); pointer-events: none; }

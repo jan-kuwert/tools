@@ -48,6 +48,11 @@ test('sanitization cannot introduce unresolved directory collisions', () => {
   assert.deepEqual(files.map((file) => file.name), ['foo (2)', 'foo/bar (2)', 'foo (3)', 'foo/bar/baz']);
 });
 
+test('names differing only in case do not overwrite each other on case-insensitive file systems', () => {
+  const files = archiveFiles([entry('A.png'), entry('a.png'), entry('Dir/x'), entry('dir')]);
+  assert.deepEqual(files.map((file) => file.name), ['A.png', 'a (2).png', 'Dir/x', 'dir (2)']);
+});
+
 test('ZIP creation retains files whose timestamps exceed the DOS date range', async () => {
   const files = [0, new Date(2100, 0, 1).getTime()].map((mtime, i) => ({ name: `${i}.txt`, blob: new Blob([String(i)]), mtime }));
   const zip = await createZip(files, 0, new AbortController().signal, () => {});

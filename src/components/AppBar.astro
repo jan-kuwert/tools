@@ -1,5 +1,7 @@
 ---
-// Pieces every app puts into its own toolbar: the app switcher (left, replaces the title) and Outputs/Settings (far right).
+// Pieces every app puts into its own toolbar: the app switcher (left, replaces the title) and Outputs/Privacy/Settings (far right).
+// Toolbar order in every app: switcher · file actions (add, new, open) · undo/redo · view controls … run/download · close · these actions.
+// Editing tools and options live in the app's sidebar, not the toolbar.
 // Inside the home hub (data-embed) they talk to the hub by postMessage; standalone they are plain links.
 import Icon from './Icon.astro';
 import { categories, href, type Category } from '../tools';
@@ -28,13 +30,14 @@ const cat = categories.find((c) => c.id === current)!;
     <button class="ab-btn" type="button" data-ab-outputs hidden aria-label="Outputs" title="Outputs: every file you created">
       <Icon name="download" /><span class="ab-label">Outputs</span><span class="ab-count" data-ab-count hidden></span>
     </button>
+    <a class="ab-btn" href={href('privacy')} target="_blank" aria-label="Privacy (opens in a new tab)" title="Privacy: how your files are handled"><Icon name="shield" /></a>
     <a class="ab-btn" href={href('settings')} data-ab-settings aria-label="Settings" title="Settings"><Icon name="settings" /></a>
   </div>
 )}
 
 <style is:global>
   .ab-switch, .ab-actions { display: flex; align-items: center; gap: 0.1rem; flex: none; }
-  .ab-actions { margin-left: auto; }
+  .ab-actions { margin-left: auto; padding-left: 0.35rem; border-left: 1px solid var(--app-line); }
   .ab-btn {
     position: relative; display: inline-flex; align-items: center; gap: 0.4rem; height: 32px; padding: 0 0.55rem; border: 0; border-radius: 8px;
     background: none; color: var(--muted); font: inherit; font-size: 0.88rem; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer;

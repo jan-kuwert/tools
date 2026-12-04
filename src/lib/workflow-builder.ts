@@ -1,6 +1,7 @@
 import { cleanStem, downloadBlob } from './save';
 import { describeType } from './workflow/formats';
 import { actions, compatible, inputGroups, outputType, parseRecipe, skipReason, typeLabel, type ActionId, type Recipe, type Step } from './workflow';
+import { modes } from '../tools';
 
 const libraryPrefix = 'tools:workflow:v1:';
 const choices = new Map<string, ActionId[]>();
@@ -73,6 +74,23 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
   const template = el<HTMLTemplateElement>('row');
   const next = el<HTMLSelectElement>('next');
   const search = el<HTMLInputElement>('search');
+  const addOpen = el<HTMLButtonElement>('add-open');
+  const addPicker = el('add-picker');
+  const addClose = el<HTMLButtonElement>('add-close');
+  // The action picker stays open while adding several steps; an empty workflow always shows it.
+  let adding = false;
+  const showPicker = () => {
+    const shown = adding || !steps.length;
+    addPicker.hidden = !shown;
+    addOpen.hidden = shown;
+    addOpen.setAttribute('aria-expanded', String(shown));
+    addClose.hidden = !steps.length;
+  };
+  const closePicker = () => {
+    adding = false;
+    showPicker();
+    if (!addOpen.hidden) addOpen.focus();
+  };
   const edit = el<HTMLSelectElement>('edit');
   const setting = el('setting');
   const undoButton = el<HTMLButtonElement>('undo');
@@ -268,6 +286,7 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     kind.value = startingType;
     kind.disabled = kind.options.length === 1;
     el('empty').hidden = !!steps.length;
+    showPicker();
 
     checks = check(startingType, steps);
     list.replaceChildren();
@@ -300,9 +319,8 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
         if (compact.matches) { setInspector(true); edit.focus(); }
       };
 
-      const tip = spec.cloud
-        ? 'Cloud · EU: uploads the files to our server in Belgium for this step, only after you confirm.'
-        : 'On your device: runs in your browser, nothing is uploaded.';
+      const mode = modes[spec.cloud ? 'cloud' : 'local'];
+      const tip = `${mode.name}: ${mode.tip}`;
       const badge = part('mode');
       badge.dataset.tip = tip;
       badge.setAttribute('aria-label', tip);
@@ -347,7 +365,7 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
       const row = selected ? list.children[steps.indexOf(selected)] : undefined;
       const target = focus === 'row' ? row?.querySelector<HTMLElement>('[data-select]')
         : focus === 'edit' ? edit : setting.querySelector<HTMLElement>('input, select');
-      (target ?? next).focus();
+      (target ?? (addPicker.hidden ? addOpen : next)).focus();
     }
   }
 
@@ -379,7 +397,7 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     describe();
     el('scope').textContent = spec.batch ? 'Once, on all files together' : 'Separately on each file';
     const where = el('where');
-    where.textContent = spec.cloud ? 'Cloud · EU, asks before the run' : 'On your device';
+    where.textContent = spec.cloud ? `${modes.cloud.detail}, asks before the run` : modes.local.detail;
     where.classList.toggle('is-cloud', !!spec.cloud);
 
     edit.setAttribute('aria-label', `Action for step ${i + 1}`);
@@ -473,11 +491,21 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     search.value = '';
     render(); message('');
   };
+  addOpen.onclick = () => {
+    adding = true;
+    showPicker();
+    search.focus();
+  };
+  addClose.onclick = closePicker;
+  addPicker.onkeydown = e => {
+    if (e.key === 'Escape' && steps.length) { e.preventDefault(); closePicker(); }
+  };
   el('add').onclick = () => {
     if (steps.length >= 100 || !actions[next.value]) return;
     selected = newStep(next.value);
     steps.push(selected);
     search.value = '';
+    adding = true;
     render();
     next.focus();
     message(`Added step ${steps.length}: ${actions[selected.action].label}.`);
@@ -487,6 +515,7 @@ export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b
     group = groupOf(r.input);
     startingType = r.input;
     search.value = '';
+    adding = false;
     steps = r.steps;
     selected = steps[0];
     setView('edit');

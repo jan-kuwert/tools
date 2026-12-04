@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import ModeBadge from '../components/ModeBadge.astro';
 import SettingsForm from '../components/SettingsForm.astro';
-import { categories, href, toolHref, tools, type Category } from '../tools';
+import { categories, href, modes, toolHref, tools, type Category } from '../tools';
 
 const toolsIn = (c: Category) => tools.filter((t) => t.category === c);
 const debrisExtensions = (
@@ -22,6 +22,7 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
 <div class="home" data-at="centre">
   <header class="topbar">
     <div class="tb-acts">
+      <a class="tb-btn" href={href('privacy')} title="How your files are handled"><Icon name="shield" /><span class="tb-label">Privacy</span></a>
       <button class="tb-btn" type="button" data-outputs-open aria-haspopup="dialog" aria-label="Outputs" title="Outputs"><Icon name="download" /><span class="tb-label">Outputs</span><span class="out-count" data-out-count hidden></span></button>
       <button class="tb-btn" type="button" data-settings-open aria-haspopup="dialog" aria-label="Settings" title="Settings"><Icon name="settings" /></button>
     </div>
@@ -91,10 +92,10 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
             ))}
           </div>
           <dl class="cats-legend">
-            <div><dt><Icon name="device" />On your device</dt><dd>Every tool runs in your browser and uploads nothing, unless it is marked:</dd></div>
-            <div><dt><Icon name="cloud" />Cloud · EU</dt><dd>Uploaded to our server in Belgium only after you confirm. Nothing is stored.</dd></div>
+            <div><dt><Icon name={modes.local.icon} />{modes.local.name}</dt><dd>Every tool runs in your browser and uploads nothing, unless it is marked:</dd></div>
+            <div><dt><Icon name={modes.cloud.icon} />{modes.cloud.name}</dt><dd>{modes.cloud.tip}</dd></div>
           </dl>
-          <p class="cats-more"><a href={href('privacy')}><Icon name="shield" />Privacy: how we check</a></p>
+          <p class="cats-more"><a class="btn" href={href('privacy')}><Icon name="shield" />Privacy: how we handle your files</a></p>
         </section>
       </div>
     </section>
@@ -145,7 +146,6 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
       <button class="icon-btn" type="button" data-dialog-close aria-label="Close"><Icon name="xmark" /></button>
     </div>
     <div class="dialog-body">
-      <p class="muted">Saved in this browser only. Documents and upload consent are never saved.</p>
       <SettingsForm />
     </div>
   </dialog>
@@ -180,7 +180,7 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
   .home:not([data-at='centre']) .topbar { display: none; }
   .tb-btn {
     position: relative; display: inline-flex; align-items: center; gap: 0.4rem; flex: none; height: 34px; padding: 0 0.55rem; border-radius: 9px;
-    border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.9rem; font-weight: 600; white-space: nowrap; cursor: pointer;
+    border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.9rem; font-weight: 600; white-space: nowrap; text-decoration: none; cursor: pointer;
   }
   .tb-btn:hover, .tb-btn:focus-visible { background: var(--app-hover); color: var(--fg); }
   .topbar .icon svg { width: 18px; height: 18px; }
@@ -308,10 +308,7 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
   .cats-legend dt { display: flex; align-items: center; gap: 0.35rem; font-weight: 600; color: var(--fg); }
   .cats-legend .icon svg { width: 16px; height: 16px; color: var(--muted); }
   .cats-legend dd { margin: 0; }
-  .cats-more { margin: 0.75rem 0 0; text-align: center; font-size: 0.85rem; }
-  .cats-more a { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--muted); }
-  .cats-more a:hover { color: var(--fg); }
-  .cats-more .icon svg { width: 16px; height: 16px; }
+  .cats-more { margin: 1.25rem 0 0; text-align: center; }
 
   /* Category screens: the app fills the screen below the header. */
   .cat-body { position: absolute; inset: 0; overflow: clip; }
@@ -324,8 +321,7 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
   .picker-head { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1rem 0 1.25rem; }
   .picker-head h2 { margin: 0; }
 
-  .dialog-body { overflow-y: auto; overscroll-behavior: contain; padding: 0.25rem 1.25rem 1.25rem; }
-  .dialog-body > .muted { margin: 0.25rem 0 1rem; font-size: 0.88rem; }
+  .dialog-body { overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1.25rem 1.25rem; }
   /* The global `dialog form` rule lays out button rows; the settings form is a regular form. */
   .settings-dialog form.settings-form { display: grid; justify-content: stretch; margin: 0; }
 
@@ -690,7 +686,7 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     // Site links (privacy, settings, standalone pages) leave the hub instead of navigating inside the frame.
     doc.addEventListener('click', (e) => {
       const a = (e.target as Element).closest?.<HTMLAnchorElement>('a[href]');
-      if (!a || e.defaultPrevented || a.download || a.getAttribute('href')!.startsWith('#') || a.protocol === 'blob:' || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (!a || e.defaultPrevented || a.download || a.target === '_blank' || a.getAttribute('href')!.startsWith('#') || a.protocol === 'blob:' || e.ctrlKey || e.metaKey || e.shiftKey) return;
       e.preventDefault();
       location.href = a.href;
     });

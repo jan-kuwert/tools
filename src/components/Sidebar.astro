@@ -8,7 +8,7 @@ interface Props extends HTMLAttributes<'aside'> {
 const { id, side = 'right', class: className, ...attrs } = Astro.props;
 const label = attrs['aria-label'] ?? id.replaceAll('-', ' ');
 ---
-<aside {...attrs} id={id} class:list={['app-sidebar', className]} data-app-sidebar data-side={side}>
+<aside {...attrs} id={id} class:list={['app-sidebar', className]} data-app-sidebar data-sidebar-side={side}>
   <div class="pane-resizer sidebar-resizer" data-sidebar-resizer role="separator" aria-orientation="vertical" aria-label={`Resize ${label}`} aria-controls={id} tabindex="0" title="Drag or use arrow keys to resize; double-click to reset"></div>
   {Astro.slots.has('header') && <header class="sidebar-header"><slot name="header" /></header>}
   <div class="sidebar-scroll"><slot /></div>
@@ -20,7 +20,7 @@ const label = attrs['aria-label'] ?? id.replaceAll('-', ' ');
 
   for (const sidebar of document.querySelectorAll<HTMLElement>('[data-app-sidebar]')) {
     const root = sidebar.closest<HTMLElement>('[data-sidebar-layout]')!;
-    const left = sidebar.dataset.side === 'left';
+    const left = sidebar.dataset.sidebarSide === 'left';
     const width = Number.parseFloat(getComputedStyle(sidebar).getPropertyValue('--sidebar-width'));
     const columns = root.querySelectorAll('[data-app-sidebar]').length + 1;
     resizable(sidebar.querySelector<HTMLElement>('[data-sidebar-resizer]')!, {

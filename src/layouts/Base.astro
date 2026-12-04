@@ -2,7 +2,7 @@
 import '../styles/global.css';
 import Icon from '../components/Icon.astro';
 import logo from '../../public/logo.svg?raw';
-import { href } from '../tools';
+import { href, modes } from '../tools';
 interface Props { title: string; description?: string; /** Full-viewport home page: chrome floats in the corners, no footer. */ wide?: boolean }
 const { title, description = 'Fast, private file tools that run in your browser.', wide = false } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -26,10 +26,9 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
       <footer class="site-footer">
         <div class="inner">
           <dl class="footer-legend">
-            <div><dt><Icon name="device" /><span>On your device</span></dt><dd>Runs in your browser; nothing is uploaded.</dd></div>
-            <div><dt><Icon name="cloud" /><span>Cloud · EU</span></dt><dd>Uploaded to our server in Belgium (EU) for processing, only after you confirm each time. Nothing is stored.</dd></div>
+            {Object.values(modes).map((m) => <div><dt><Icon name={m.icon} /><span>{m.name}</span></dt><dd>{m.tip}</dd></div>)}
           </dl>
-          <p class="footer-more">Details on the <a href={href('privacy')}>privacy page</a>.</p>
+          {Astro.url.pathname !== href('privacy') && <a class="btn footer-privacy" href={href('privacy')}><Icon name="shield" />Privacy</a>}
         </div>
       </footer>
     )}
