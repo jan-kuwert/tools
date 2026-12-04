@@ -15,6 +15,15 @@ test('portable recipe round-trips with its parameters and step order', () => {
   assert.ok(!compatible('image').includes('rotatePdf'));
 });
 
+test('drafts keep mismatched or empty chains for later editing, but still reject unsafe values', () => {
+  const broken = { ...example, input: 'pdf', steps: [...example.steps, { action: 'resize', value: 0 }] };
+  assert.throws(() => parseRecipe(broken), /Step 1/);
+  assert.deepEqual(parseRecipe(broken, { draft: true }), broken);
+  assert.deepEqual(parseRecipe({ ...example, steps: [] }, { draft: true }).steps, []);
+  assert.throws(() => parseRecipe({ ...example, steps: [{ action: 'eval' }] }, { draft: true }), /unknown action/);
+  assert.throws(() => parseRecipe({ ...example, steps: [{ action: 'resize', value: { x: 1 } }] }, { draft: true }), /Step 1/);
+});
+
 test('every hub tool has a reachable workflow action, including both cloud tools', () => {
   const expected = tools.filter(t => t.category !== 'workflows');
   const types = inputGroups.flatMap(g => [g.value, ...g.formats.map(f => f.value)]);
@@ -55,6 +64,42 @@ test('chain fans out, processes compatible outputs, then collects them in order'
   assert.deepEqual(successes, ['combined.pdf']);
   assert.equal(failures.length, 1);
   assert.match(failures[0], /Step 2.*b/);
+});
+
+test('steps that would not change a file are skipped and reported', async () => {
+  const calls = [], skipped = [], successes = [];
+  const file = (name, type) => new File(['x'], name, { type });
+  const workflow = { ...example, input: 'image', steps: [{ action: 'convert', value: 'JPEG' }, { action: 'gzip' }] };
+  await executeWorkflow([file('a.jpeg', 'jpeg'), file('b.png', 'png')], workflow, new AbortController().signal, {
+    progress() {}, failure() {}, success: f => successes.push(f.name),
+    skipped: (source, step, reason) => skipped.push([source, step, reason]),
+  }, async f => f.type, async (files, step) => {
+    calls.push([step.action, files.map(f => f.name)]);
+    return step.action === 'convert' ? [file('b.jpeg', 'jpeg')] : [file(`${files[0].name}.gz`, 'gzip')];
+  });
+  assert.deepEqual(calls, [['gzip', ['a.jpeg']], ['convert', ['b.png']], ['gzip', ['b.jpeg']]]);
+  assert.deepEqual(skipped, [['a.jpeg', 0, 'already JPEG']]);
+  assert.deepEqual(successes, ['a.jpeg.gz', 'b.jpeg.gz']);
+});
+
+test('tracking events say where each file is and which selected files it came from', async () => {
+  const log = [];
+  const file = (name, type) => new File(['x'], name, { type });
+  const workflow = { ...example, input: 'image', steps: [{ action: 'flip', value: 'Horizontal' }, { action: 'imagesToPdf' }, { action: 'rotatePdf' }] };
+  await executeWorkflow([file('a.png', 'png'), file('b.png', 'png'), file('c.txt', 'txt')], workflow, new AbortController().signal, {
+    progress() {},
+    at: (items, step, state) => log.push(['at', items.map(i => i.id), step, state]),
+    left: ids => log.push(['left', ids]),
+    failure: (_s, _m, items) => log.push(['failure', items.map(i => i.id)]),
+    success: (f, _s, item) => log.push(['success', f.name, item.id, item.origin]),
+  }, async f => f.type, async (files, step) => step.action === 'imagesToPdf' ? [file('all.pdf', 'pdf')] : files);
+  assert.deepEqual(log, [
+    ['at', [0], 0, 'running'], ['at', [0], 1, 'waiting'],
+    ['at', [1], 0, 'running'], ['at', [1], 1, 'waiting'],
+    ['failure', [2]],
+    ['at', [0, 1], 1, 'running'], ['left', [0, 1]],
+    ['at', [3], 2, 'running'], ['success', 'all.pdf', 3, [0, 1]],
+  ]);
 });
 
 test('every edge in the chain is checked, including the first', () => {

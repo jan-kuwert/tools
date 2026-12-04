@@ -162,7 +162,7 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
       <button class="btn btn-primary" type="button" data-out-all><Icon name="download" />Download all</button>
     </div>
   </dialog>
-  <template data-out-icons><span data-i="download"><Icon name="download" /></span><span data-i="trash"><Icon name="trash" /></span></template>
+  <template data-out-icons><span data-i="download"><Icon name="download" /></span><span data-i="trash"><Icon name="trash" /></span><span data-i="group"><Icon name="workflows" /></span><span data-i="chevron"><Icon name="arrow-right" /></span></template>
 </div>
 </Base>
 
@@ -341,6 +341,12 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
   .out-row .icon svg { width: 18px; height: 18px; }
   .out-empty { margin: 0; padding: 1rem 1.25rem 0.5rem; font-size: 0.9rem; }
   .out-list:not(:empty) + .out-empty { display: none; }
+  .out-group-files > summary { list-style: none; cursor: pointer; }
+  .out-group-files > summary::-webkit-details-marker { display: none; }
+  .out-chevron { display: grid; place-items: center; width: 18px; color: var(--muted); transition: rotate 0.15s; }
+  .out-group-files[open] .out-chevron { rotate: 90deg; }
+  .out-group-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: color-mix(in srgb, var(--c-workflows) 14%, var(--surface)); color: var(--c-workflows); flex: none; }
+  .out-group-list { list-style: none; margin: 0 0 0.3rem 1.6rem; padding: 0 0 0 0.6rem; border-left: 2px solid var(--border); max-height: 18rem; overflow-y: auto; }
   .out-acts { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.9rem 1.25rem 1rem; border-top: 1px solid var(--border); margin-top: 0.75rem; }
 
   .out-toast {
@@ -402,7 +408,7 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
   }
 
   // ---------- Outputs: every file any app creates, in memory until the page is left ----------
-  type Output = { id: number; name: string; blob: Blob; url: string; source: string; time: Date };
+  type Output = { id: number; name: string; blob: Blob; url: string; source: string; time: Date; group?: { id: string; name: string } };
   const outList = $('[data-out-list]');
   const outIcons = $<HTMLTemplateElement>('[data-out-icons]').content;
   const outIcon = (n: string) => outIcons.querySelector(`[data-i="${n}"]`)!.firstElementChild!.cloneNode(true);
@@ -410,6 +416,7 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
   let items: Output[] = [];
   let nextId = 1;
   let toastTimer = 0;
+  const expanded = new Set<string>();
 
   function renderOutputs() {
     const total = items.reduce((n, o) => n + o.blob.size, 0);
@@ -420,35 +427,62 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     for (const r of frames.values()) r.el.contentWindow?.postMessage({ type: 'tools:outputs', count: items.length }, location.origin);
     $('[data-out-total]').textContent = items.length ? `· ${items.length} · ${formatBytes(total)}` : '';
     $<HTMLButtonElement>('[data-out-all]').disabled = $<HTMLButtonElement>('[data-out-clear]').disabled = !items.length;
+    const row = (o: Output) => {
+      const remove = el('button', { type: 'button', className: 'icon-btn', ariaLabel: `Remove ${o.name}`, title: 'Remove' }, outIcon('trash'));
+      remove.onclick = () => removeOutputs([o]);
+      const time = o.time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return el(
+        'li',
+        { className: 'out-row' },
+        el('span', { className: 'out-text' }, el('strong', { textContent: o.name, title: o.name }), el('small', { textContent: `${formatBytes(o.blob.size)} · ${o.source} · ${time}` })),
+        el('a', { className: 'icon-btn', href: o.url, download: o.name, ariaLabel: `Download ${o.name}`, title: 'Download' }, outIcon('download')),
+        remove,
+      );
+    };
+    // A batch (one workflow run) is one card, placed where its newest file is; it expands to list the files.
+    const seen = new Set<string>();
     outList.replaceChildren(
-      ...items.map((o) => {
-        const remove = el('button', { type: 'button', className: 'icon-btn', ariaLabel: `Remove ${o.name}`, title: 'Remove' }, outIcon('trash'));
-        remove.onclick = () => removeOutputs([o]);
-        const time = o.time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        return el(
-          'li',
-          { className: 'out-row' },
-          el('span', { className: 'out-text' }, el('strong', { textContent: o.name, title: o.name }), el('small', { textContent: `${formatBytes(o.blob.size)} · ${o.source} · ${time}` })),
-          el('a', { className: 'icon-btn', href: o.url, download: o.name, ariaLabel: `Download ${o.name}`, title: 'Download' }, outIcon('download')),
-          remove,
-        );
+      ...items.flatMap((o) => {
+        if (!o.group) return [row(o)];
+        const { id, name } = o.group;
+        if (seen.has(id)) return [];
+        seen.add(id);
+        const members = items.filter((m) => m.group?.id === id);
+        const size = members.reduce((n, m) => n + m.blob.size, 0);
+        const time = members[0].time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const all = el('button', { type: 'button', className: 'icon-btn', ariaLabel: `Download all ${members.length} files from ${name}`, title: members.length > 1 ? 'Download all (ZIP)' : 'Download' }, outIcon('download'));
+        all.onclick = () => (members.length > 1 ? zipDownload(members, `${name}.zip`, all) : save(members[0]));
+        const remove = el('button', { type: 'button', className: 'icon-btn', ariaLabel: `Remove all files from ${name}`, title: 'Remove all' }, outIcon('trash'));
+        remove.onclick = () => removeOutputs(members);
+        const details = el('details', { className: 'out-group-files' }) as HTMLDetailsElement;
+        details.open = expanded.has(id);
+        details.ontoggle = () => (details.open ? expanded.add(id) : expanded.delete(id));
+        const summary = el('summary', { className: 'out-row out-group-head' },
+          el('span', { className: 'out-chevron' }, outIcon('chevron')),
+          el('span', { className: 'out-group-icon' }, outIcon('group')),
+          el('span', { className: 'out-text' }, el('strong', { textContent: name, title: name }), el('small', { textContent: `${members.length} ${members.length === 1 ? 'file' : 'files'} · ${formatBytes(size)} · ${o.source} · ${time}` })),
+          all, remove);
+        details.append(summary, el('ul', { className: 'out-group-list' }, ...[...members].reverse().map(row)));
+        return [el('li', { className: 'out-group' }, details)];
       }),
     );
   }
+  const save = (o: Output) => el('a', { href: o.url, download: o.name }).click();
   function removeOutputs(list: Output[]) {
     list.forEach((o) => URL.revokeObjectURL(o.url));
     items = items.filter((o) => !list.includes(o));
     renderOutputs();
   }
-  function addOutput(blob: Blob, name: string, source: string) {
-    items.unshift({ id: nextId++, name, blob, url: URL.createObjectURL(blob), source, time: new Date() });
+  function addOutput(blob: Blob, name: string, source: string, group?: Output['group']) {
+    items.unshift({ id: nextId++, name, blob, url: URL.createObjectURL(blob), source, time: new Date(), group });
     renderOutputs();
     for (const c of document.querySelectorAll<HTMLElement>('[data-out-count]')) {
       c.classList.remove('pulse');
       void c.offsetWidth;
       c.classList.add('pulse');
     }
-    toast.textContent = `Saved to Outputs: ${name}`;
+    const batch = group && items.filter((o) => o.group?.id === group.id).length;
+    toast.textContent = batch && batch > 1 ? `Saved to Outputs: ${group.name} · ${batch} files` : `Saved to Outputs: ${name}`;
     toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => (toast.hidden = true), 2600);
@@ -466,31 +500,41 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
   $('[data-out-clear]').addEventListener('click', () => {
     if (confirm(`Remove all ${items.length} outputs? Download anything you still need first.`)) removeOutputs([...items]);
   });
-  $('[data-out-all]').addEventListener('click', async () => {
-    if (items.length === 1) return outList.querySelector<HTMLAnchorElement>('a[download]')!.click();
-    const btn = $<HTMLButtonElement>('[data-out-all]');
+  async function zipDownload(list: Output[], fileName: string, btn: HTMLButtonElement) {
     btn.disabled = true;
     try {
-      const names = uniqueNames(items.map((o) => o.name));
-      const entries = Object.fromEntries(await Promise.all(items.map(async (o, i) => [names[i], new Uint8Array(await o.blob.arrayBuffer())] as const)));
+      const names = uniqueNames(list.map((o) => o.name));
+      const entries = Object.fromEntries(await Promise.all(list.map(async (o, i) => [names[i], new Uint8Array(await o.blob.arrayBuffer())] as const)));
       // Outputs are mostly compressed already (images, audio, PDFs, archives): store only.
       const data = await new Promise<Uint8Array>((res, rej) => zip(entries, { level: 0 }, (err, out) => (err ? rej(err) : res(out))));
       const url = URL.createObjectURL(new Blob([data as BlobPart], { type: 'application/zip' }));
-      el('a', { href: url, download: 'outputs.zip' }).click();
+      el('a', { href: url, download: fileName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_') }).click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
     } catch (err) {
       console.error(err);
       alert('Could not build the ZIP. Download the files one by one instead.');
     } finally {
-      btn.disabled = !items.length;
+      btn.disabled = false;
     }
+  }
+  $('[data-out-all]').addEventListener('click', async () => {
+    if (items.length === 1) return save(items[0]);
+    const btn = $<HTMLButtonElement>('[data-out-all]');
+    await zipDownload(items, 'outputs.zip', btn);
+    btn.disabled = !items.length;
   });
   addEventListener('message', (e: MessageEvent) => {
     if (e.origin !== location.origin) return;
     const d = e.data;
     if (d?.type === 'tools:output' && d.blob instanceof Blob) {
       const from = [...frames].find(([, r]) => r.el.contentWindow === e.source)?.[0];
-      addOutput(d.blob, String(d.name || 'output'), categories.find((c) => c.id === from)?.label ?? 'Tool');
+      const g = d.group;
+      const group = g && typeof g.id === 'string' && typeof g.name === 'string' ? { id: g.id.slice(0, 100), name: g.name.slice(0, 100) || 'Batch' } : undefined;
+      addOutput(d.blob, String(d.name || 'output'), categories.find((c) => c.id === from)?.label ?? 'Tool', group);
+    } else if (d?.type === 'tools:send' && d.file instanceof File && (d.to === 'text' || d.to === 'workflows')) {
+      // One app hands a file to another: a workflow JSON between the text editor and Workflows.
+      held = { screen: d.to, files: [d.file], target: d.to === 'workflows' ? '[data-workflow-file]' : undefined };
+      openTool(d.to, d.to === 'text' ? 'text/json' : undefined, true);
     } else if (d?.type === 'tools:open') open(d.what === 'settings' ? settings : outputs);
     else if (d?.type === 'tools:go' && screens.has(d.to)) {
       if (d.to === 'centre') go('centre');
@@ -510,7 +554,8 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
   // The tool each category screen shows (decides the app mode); none = the app's default.
   const selected = new Map<string, string>();
   // Pending drop, consumed when its app receives it.
-  let held: { screen: string; files: File[] } | undefined;
+  /** A drop waiting for its app frame. `target` picks a specific file input, e.g. Workflows' workflow importer. */
+  let held: { screen: string; files: File[]; target?: string } | undefined;
 
   const toolBySlug = (slug: string) => tools.find((t) => t.slug === slug);
 
@@ -625,7 +670,7 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     const doc = rec.el.contentDocument;
     if (!held || held.screen !== id || !win || !doc) return;
     // Apps and tool pages take files through [data-input]; text tools through [data-file].
-    const target = doc.querySelector<HTMLInputElement>('[data-input], [data-file]');
+    const target = doc.querySelector<HTMLInputElement>(held.target ?? '[data-input], [data-file]');
     if (!target) return;
     const list = held.files;
     if (!list.length) return;
@@ -752,6 +797,18 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
 
   const TEXTUAL: Kind[] = ['json', 'js', 'markdown', 'text'];
 
+  /** A saved or exported workflow, including drafts with problems; the workflow module only loads for JSON drops. */
+  async function isWorkflow(f: File): Promise<boolean> {
+    if (f.size > 1024 * 1024) return false;
+    try {
+      const { parseRecipe } = await import('../lib/workflow');
+      parseRecipe(JSON.parse(await f.text()), { draft: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Drop → app + mode, as one history entry (Back returns to where the files were dropped). */
   async function handle(list: File[]) {
     if (!list.length) return;
@@ -772,6 +829,11 @@ const teeth = Array.from({ length: 11 }, (_, i) => {
     }
     const kind = kinds.every((k) => k === kinds[0]) ? kinds[0] : kinds.every((k) => TEXTUAL.includes(k)) ? 'text' : 'other';
     const single = list.length === 1;
+    if (single && kind === 'json' && (await isWorkflow(list[0]))) {
+      held = { screen: 'workflows', files: list, target: '[data-workflow-file]' };
+      openTool('workflows', undefined, true);
+      return;
+    }
     const [screen, slug] =
       kind === 'image' ? ['images', 'images/editor']
       : kind === 'pdf' ? ['pdf', single ? 'pdf/organize' : 'pdf/merge']

@@ -129,7 +129,7 @@ async function imagesToPdf(files: File[], signal: AbortSignal) {
   return asPdf(await doc.save() as BlobPart, files.length === 1 ? files[0].name : 'images.pdf');
 }
 
-async function removeBackground(file: File, signal: AbortSignal) {
+async function removeBackground(file: File, signal: AbortSignal, confirmed: boolean) {
   if (file.size > 20 * MB) throw new UserError('The image exceeds 20 MB.');
   const { imageKind, svgSize, rasterizeSvg, encodeCanvas } = await import('../image');
   const kind = await imageKind(file);
@@ -142,7 +142,7 @@ async function removeBackground(file: File, signal: AbortSignal) {
     : file.slice(0, file.size, `image/${kind}`);
   if (payload.size > 20 * MB) throw new UserError('The rasterized image exceeds the 20 MB upload limit.');
   throwIfAborted(signal);
-  if (!window.confirm(`Upload ${kind === 'svg' ? 'a PNG rendering of ' : ''}“${file.name}” to the server in Belgium (EU) to remove its background?`)) throw new UserError('Upload declined. No file was sent.');
+  if (!confirmed && !window.confirm(`Upload ${kind === 'svg' ? 'a PNG rendering of ' : ''}“${file.name}” to the server in Belgium (EU) to remove its background?`)) throw new UserError('Upload declined. No file was sent.');
   const blob = await uploadForResult('/v1/remove-background', payload, {
     signal, messages: { 413: 'The image exceeds 20 MB.', 415: 'Unsupported image format.', 422: 'The image may be damaged or larger than 24 megapixels.' },
   });
@@ -233,7 +233,8 @@ async function pdfEdit(files: File[], step: Step, signal: AbortSignal): Promise<
   return [await compose([{ bytes, indices: order }], file.name, signal)];
 }
 
-export async function runMedia(files: File[], step: Step, signal: AbortSignal): Promise<File[]> {
+/** `confirmed`: the user already agreed to upload every file for cloud steps. */
+export async function runMedia(files: File[], step: Step, signal: AbortSignal, confirmed = false): Promise<File[]> {
   throwIfAborted(signal);
   if (!Object.hasOwn(mediaCatalog, step.action)) throw new UserError('Unknown media action.');
   const { field, batch, module } = mediaCatalog[step.action];
@@ -244,7 +245,7 @@ export async function runMedia(files: File[], step: Step, signal: AbortSignal): 
     typeof field.initial === 'number' ? typeof value !== 'number' || !Number.isInteger(value) || value < field.min! || value > field.max! :
     typeof value !== 'string' || !value.trim()) throw new UserError(`Invalid ${field?.label ?? 'action parameter'}.`);
   let result: File[];
-  if (step.action === 'removeBackground') result = [await removeBackground(files[0], signal)];
+  if (step.action === 'removeBackground') result = [await removeBackground(files[0], signal, confirmed)];
   else if (step.action === 'mergeImages') result = [await mergeImages(files, String(value), signal)];
   else if (step.action === 'toPdf' || step.action === 'imagesToPdf') result = [await imagesToPdf(files, signal)];
   else if (module === 'pdf') result = await pdfEdit(files, step, signal);

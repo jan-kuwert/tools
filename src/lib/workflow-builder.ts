@@ -1,6 +1,6 @@
 import { cleanStem, downloadBlob } from './save';
-import { fileAccept } from './workflow/formats';
-import { actions, compatible, inputGroups, outputType, parseRecipe, typeLabel, type ActionId, type Recipe, type Step } from './workflow';
+import { describeType } from './workflow/formats';
+import { actions, compatible, inputGroups, outputType, parseRecipe, skipReason, typeLabel, type ActionId, type Recipe, type Step } from './workflow';
 
 const libraryPrefix = 'tools:workflow:v1:';
 const choices = new Map<string, ActionId[]>();
@@ -8,18 +8,11 @@ function choicesFor(type: string) {
   if (!choices.has(type)) choices.set(type, compatible(type));
   return choices.get(type)!;
 }
-/** Check the entire remaining chain: a format can pass unchanged through several actions. */
-function fits(type: string, steps: Step[], start = 0): boolean {
-  for (let i = start; i < steps.length; i++) {
-    if (!choicesFor(type).includes(steps[i].action)) return false;
-    type = outputType(type, steps[i]);
-  }
-  return true;
-}
 const formatsFor = (group: typeof inputGroups[number]) => [
   { value: group.value, label: group.formats.length ? 'Any supported format' : typeLabel(group.value) },
   ...group.formats,
 ];
+const groupOf = (type: string) => inputGroups.find(g => g.value === type) ?? inputGroups.find(g => g.formats.some(f => f.value === type))!;
 const newStep = (action: ActionId): Step => {
   const field = actions[action].field;
   return field ? { action, value: field.initial } : { action };
@@ -28,12 +21,49 @@ const title = (step: Step) => {
   const { label } = actions[step.action];
   return step.value === undefined ? label : `${label} · ${step.value}`;
 };
+const needs = (id: ActionId) => {
+  const { input } = actions[id];
+  return (Array.isArray(input) ? input : [input]).map(typeLabel).join(' or ');
+};
+
+interface Check { before: string; after: string; problem?: string; note?: string }
+/** Every step gets a verdict, so one broken step doesn't hide what the rest of the chain does. */
+function check(start: string, steps: Step[]): Check[] {
+  let type = start;
+  return steps.map(step => {
+    const spec = actions[step.action];
+    const before = type;
+    let problem: string | undefined;
+    if (!choicesFor(before).includes(step.action)) {
+      problem = step.action === 'checkType'
+        ? `${spec.label} only works when the file type is unknown, such as right after extracting an archive.`
+        : `${spec.label} can’t use ${typeLabel(before)} files. It needs ${needs(step.action)}.`;
+      const input = spec.input;
+      type = Array.isArray(input) ? input[0] : input;
+    }
+    const { field } = spec;
+    const v = step.value;
+    if (field && !problem) {
+      if (field.options ? !field.options.includes(String(v))
+        : typeof field.initial === 'string' ? typeof v !== 'string' || !v.trim()
+        : typeof v !== 'number' || !Number.isInteger(v) || v < field.min! || v > field.max!) {
+        problem = typeof field.initial === 'number' && !field.options
+          ? `${field.label} must be a whole number between ${field.min} and ${field.max}.`
+          : `Enter ${field.label.toLowerCase()}.`;
+      }
+    }
+    const skip = problem ? undefined : skipReason(before, step);
+    const note = skip && `Does nothing here: the files are ${skip}. It is skipped when the workflow runs.`;
+    type = outputType(type, step);
+    return { before, after: type, problem, note };
+  });
+}
 const query = <T extends HTMLElement>(root: ParentNode, key: string) => root.querySelector<T>(`[data-${key}]`)!;
 
-export type Panel = 'step' | 'files';
+export type View = 'edit' | 'run';
 type Focus = 'row' | 'edit' | 'setting';
 
-export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; showPanel(name: Panel): void } {
+export function setupBuilder(): { recipe(): Recipe; problem(): string; setBusy(b: boolean): void; view(): View; setView(v: View): void } {
   const root = document.querySelector<HTMLElement>('[data-workflow-builder]')!;
   const el = <T extends HTMLElement>(key: string) => query<T>(root, key);
   const name = el<HTMLInputElement>('name');
@@ -45,6 +75,8 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
   const search = el<HTMLInputElement>('search');
   const edit = el<HTMLSelectElement>('edit');
   const setting = el('setting');
+  const undoButton = el<HTMLButtonElement>('undo');
+  const redoButton = el<HTMLButtonElement>('redo');
   const modules = new Map(Array.from(root.querySelectorAll<HTMLTemplateElement>('template[data-module]'), t => [t.dataset.module!, t]));
   const icon = (n: string) => root.querySelector<HTMLTemplateElement>(`template[data-icon="${n}"]`)!.content.cloneNode(true);
   const savedList = el<HTMLUListElement>('saved');
@@ -53,13 +85,25 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
   const importer = el<HTMLInputElement>('json');
   const inspector = el('inspector');
   const toggleInspector = el<HTMLButtonElement>('toggle-inspector');
-  const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tab]'));
-  const panels = Array.from(root.querySelectorAll<HTMLElement>('[data-panel]'));
+  const viewButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-view-btn]'));
   const compact = matchMedia('(max-width: 760px)');
   const message = (text: string) => { el('notice').textContent = text; };
+  const toast = el('toast');
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Status bar text plus a short toast, for results the user is waiting to see. */
+  const notify = (text: string, warn = false) => {
+    message(text);
+    toast.textContent = text;
+    if (warn) toast.dataset.kind = 'warn';
+    else delete toast.dataset.kind;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 3000);
+  };
   const report = (error: unknown) => message(error instanceof Error ? error.message : 'The workflow could not be opened.');
 
   let steps: Step[] = [];
+  let checks: Check[] = [];
   let selected: Step | undefined;
   let group = inputGroups[0];
   let startingType = group.value;
@@ -67,36 +111,104 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
   let busy = false;
   let reading = false;
   const lock = () => {
-    for (const f of root.querySelectorAll<HTMLFieldSetElement | HTMLButtonElement>('[data-lock]')) f.disabled = busy || reading;
+    // The canvas stays usable during a run so finished files can be saved; its steps are inert in Run mode anyway.
+    for (const f of root.querySelectorAll<HTMLFieldSetElement | HTMLButtonElement>('[data-lock]')) f.disabled = reading || (busy && f.dataset.lock !== 'reading');
+    updateHistory();
+  };
+  const problem = () => {
+    if (!steps.length) return 'Add a step first.';
+    const i = checks.findIndex(c => c.problem);
+    return i < 0 ? '' : `Fix step ${i + 1}: ${checks[i].problem}`;
   };
   const recipe = (): Recipe => {
     if (reading) throw new Error('Wait for the workflow import to finish.');
+    const issue = problem();
+    if (issue) throw new Error(issue);
     return parseRecipe({ version: 1, name: name.value.trim() || 'Untitled workflow', input: startingType, steps });
   };
+  const draft = (): Recipe => parseRecipe({ version: 1, name: name.value.trim() || 'Untitled workflow', input: startingType, steps }, { draft: true });
+  const warning = el<HTMLDialogElement>('warn');
+  /** Saving or exporting a broken workflow is allowed, but only after the user has seen what is wrong. */
+  function confirmProblems(verb: 'Save' | 'Export'): Promise<boolean> {
+    const issues = steps.length
+      ? checks.flatMap((c, i) => c.problem ? [`Step ${i + 1}: ${c.problem}`] : [])
+      : ['The workflow has no steps yet.'];
+    if (!issues.length) return Promise.resolve(true);
+    query(warning, 'warn-title').textContent = issues.length === 1 ? 'This workflow has a problem' : `This workflow has ${issues.length} problems`;
+    query(warning, 'warn-text').textContent = `You can ${verb.toLowerCase()} it anyway and fix it later, but it can’t run until every step fits.`;
+    const shown = issues.slice(0, 5);
+    if (issues.length > 5) shown.push(`…and ${issues.length - 5} more.`);
+    query(warning, 'warn-list').replaceChildren(...shown.map(text => Object.assign(document.createElement('li'), { textContent: text })));
+    query(warning, 'warn-ok').textContent = `${verb} anyway`;
+    return new Promise(resolve => {
+      warning.returnValue = '';
+      warning.onclose = () => resolve(warning.returnValue === 'ok');
+      warning.showModal();
+    });
+  }
+  const changed = () => root.dispatchEvent(new Event('workflow:change'));
+
+  // Undo history: serialized snapshots, recorded after every completed change.
+  const history: string[] = [];
+  let position = -1;
+  const snapshot = () => JSON.stringify({ name: name.value, input: startingType, steps });
+  function updateHistory() {
+    undoButton.disabled = busy || reading || position <= 0;
+    redoButton.disabled = busy || reading || position >= history.length - 1;
+  }
+  function commit() {
+    const state = snapshot();
+    if (state === history[position]) return;
+    history.splice(position + 1, Infinity, state);
+    if (history.length > 200) history.shift();
+    position = history.length - 1;
+    updateHistory();
+  }
+  function travel(by: -1 | 1) {
+    const target = position + by;
+    if (busy || reading || target < 0 || target >= history.length) return;
+    const index = selected ? steps.indexOf(selected) : -1;
+    position = target;
+    const state = JSON.parse(history[position]) as { name: string; input: string; steps: Step[] };
+    name.value = state.name;
+    startingType = state.input;
+    group = groupOf(startingType);
+    steps = state.steps;
+    selected = steps[Math.min(Math.max(index, 0), steps.length - 1)];
+    render();
+    updateHistory();
+    message(by < 0 ? 'Undone.' : 'Redone.');
+  }
+  undoButton.onclick = () => travel(-1);
+  redoButton.onclick = () => travel(1);
+  document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || view !== 'edit') return;
+    const key = e.key.toLowerCase();
+    if (key !== 'z' && key !== 'y') return;
+    // Text fields keep their own undo for typing.
+    if ((e.target as HTMLElement | null)?.closest('input:not([type=file]), textarea')) return;
+    e.preventDefault();
+    travel(key === 'y' || e.shiftKey ? 1 : -1);
+  });
 
   /** On wide screens the sidebar is always shown; on narrow ones it is a drawer. */
   function setInspector(open: boolean) {
     inspector.hidden = compact.matches && !open;
     toggleInspector.setAttribute('aria-expanded', String(!inspector.hidden));
   }
-  function showPanel(panel: Panel, reveal = true) {
-    for (const tab of tabs) {
-      const on = tab.dataset.tab === panel;
-      tab.setAttribute('aria-selected', String(on));
-      tab.tabIndex = on ? 0 : -1;
-    }
-    for (const p of panels) p.hidden = p.dataset.panel !== panel;
-    if (reveal) setInspector(true);
+  /** Edit builds the workflow; Run locks it and turns the first step into the place to drop files. */
+  let view: View = 'edit';
+  function setView(next: View) {
+    view = next;
+    root.dataset.view = next;
+    for (const b of viewButtons) b.setAttribute('aria-pressed', String(b.dataset.viewBtn === next));
+    list.inert = next === 'run';
+    name.readOnly = next === 'run';
+    if (menu.matches(':popover-open')) menu.hidePopover();
+    setInspector(false);
+    changed();
   }
-  tabs.forEach((tab, i) => {
-    tab.onclick = () => showPanel(tab.dataset.tab as Panel);
-    tab.onkeydown = e => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      const other = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-      showPanel(other.dataset.tab as Panel);
-      other.focus();
-    };
-  });
+  for (const b of viewButtons) b.onclick = () => setView(b.dataset.viewBtn as View);
   toggleInspector.onclick = () => setInspector(!!inspector.hidden);
   el('close-inspector').onclick = () => { setInspector(false); toggleInspector.focus(); };
   compact.addEventListener('change', () => setInspector(false));
@@ -105,7 +217,7 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
   });
   setInspector(false);
 
-  const fillActions = (select: HTMLSelectElement, ids: ActionId[]) => {
+  const fillActions = (select: HTMLSelectElement, ids: ActionId[], others: ActionId[] = []) => {
     const groups = new Map<string, HTMLOptGroupElement>();
     for (const id of ids) {
       const { module, label, batch } = actions[id];
@@ -117,6 +229,11 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
       groups.get(module)!.append(new Option(batch ? `${label} · whole batch` : label, id));
     }
     select.replaceChildren(...groups.values());
+    if (!others.length) return;
+    const rest = document.createElement('optgroup');
+    rest.label = 'Needs a different file type';
+    rest.append(...others.map(id => new Option(`${actions[id].label} (${modules.get(actions[id].module)!.dataset.title})`, id)));
+    select.append(rest);
   };
   function updateNext() {
     const previous = next.value;
@@ -134,77 +251,72 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
     next.disabled = el<HTMLButtonElement>('add').disabled = maxed || noMatches;
   }
 
+  function summarize() {
+    const problems = checks.filter(c => c.problem).length;
+    el('summary').textContent = !steps.length ? 'No steps yet'
+      : `${steps.length} ${steps.length === 1 ? 'step' : 'steps'} · ${typeLabel(startingType)} → ${typeLabel(finalType)}`
+        + (problems ? ` · ${problems} ${problems === 1 ? 'problem' : 'problems'}` : '');
+    root.toggleAttribute('data-problems', problems > 0);
+  }
+
   function render(focus?: Focus) {
     if (selected && !steps.includes(selected)) selected = undefined;
-    const picker = document.querySelector<HTMLInputElement>('[data-input]');
-    if (picker) picker.accept = fileAccept(startingType);
-    category.replaceChildren(...inputGroups.map(g => {
-      const option = new Option(g.label, g.value);
-      option.disabled = !formatsFor(g).some(f => fits(f.value, steps));
-      return option;
-    }));
+    el('drop-accepts').textContent = startingType === 'any' ? 'Any file type' : describeType(startingType);
+    category.replaceChildren(...inputGroups.map(g => new Option(g.label, g.value)));
     category.value = group.value;
-    kind.replaceChildren(...formatsFor(group).map(f => {
-      const option = new Option(f.label, f.value);
-      option.disabled = !fits(f.value, steps);
-      return option;
-    }));
+    kind.replaceChildren(...formatsFor(group).map(f => new Option(f.label, f.value)));
     kind.value = startingType;
     kind.disabled = kind.options.length === 1;
-    el('kind-hint').hidden = !steps.length;
     el('empty').hidden = !!steps.length;
 
+    checks = check(startingType, steps);
     list.replaceChildren();
-    const inputs: string[] = [];
-    let input = startingType;
     steps.forEach((step, i) => {
       const row = template.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
       const part = <T extends HTMLElement>(key: string) => query<T>(row, key);
       const spec = actions[step.action];
-      const before = input;
-      inputs.push(before);
-      input = outputType(before, step);
+      const { before, after, problem: issue } = checks[i];
       const module = modules.get(spec.module)!;
       row.style.setProperty('--module-color', `var(--c-${spec.module})`);
       row.toggleAttribute('data-selected', step === selected);
+      row.toggleAttribute('data-error', !!issue);
+      row.toggleAttribute('data-noop', !!checks[i].note);
+      part('note-text').hidden = !checks[i].note;
+      query(part('note-text'), 'note-message').textContent = checks[i].note ?? '';
       part('module-icon').append(module.content.cloneNode(true));
       part('number').textContent = `${i + 1}.`;
       part('action-title').textContent = title(step);
       part('module-name').textContent = module.dataset.title!;
-      part('route').textContent = `${typeLabel(before)} → ${typeLabel(input)}`;
+      part('route').textContent = `${typeLabel(before)} → ${typeLabel(after)}`;
       part('scope-short').textContent = spec.batch ? 'Whole batch' : 'Each file';
+      const error = part('error-text');
+      error.hidden = !issue;
+      query(error, 'error-message').textContent = issue ?? '';
       const pick = part<HTMLButtonElement>('select');
       pick.setAttribute('aria-pressed', String(step === selected));
       pick.onclick = () => {
         selected = step;
         render();
-        showPanel('step', compact.matches);
-        if (compact.matches) edit.focus();
+        if (compact.matches) { setInspector(true); edit.focus(); }
       };
 
-      const tip = spec.cloud ? 'Cloud: sends files to a server for this step.' : 'Local: runs on your device.';
+      const tip = spec.cloud
+        ? 'Cloud · EU: uploads the files to our server in Belgium for this step, only after you confirm.'
+        : 'On your device: runs in your browser, nothing is uploaded.';
       const badge = part('mode');
-      part('mode-tip').textContent = tip;
+      badge.dataset.tip = tip;
       badge.setAttribute('aria-label', tip);
-      badge.classList.toggle('is-cloud', !!spec.cloud);
-      badge.onkeydown = e => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); badge.toggleAttribute('data-dismissed', true); }
-      };
-      badge.onpointerenter = badge.onfocus = () => badge.removeAttribute('data-dismissed');
       part('cloud').hidden = !spec.cloud;
       part('device').hidden = !!spec.cloud;
 
       const reorder = (direction: -1 | 1, key: 'up' | 'down') => {
         const target = i + direction;
         const button = part<HTMLButtonElement>(key);
-        const candidate = [...steps];
-        const exists = target >= 0 && target < steps.length;
-        if (exists) [candidate[i], candidate[target]] = [candidate[target], candidate[i]];
-        button.disabled = !exists || !fits(startingType, candidate);
+        button.disabled = target < 0 || target >= steps.length;
         button.setAttribute('aria-label', `Move step ${i + 1} ${key}`);
         button.title = `Move ${key}`;
         button.onclick = () => {
-          steps = candidate;
+          [steps[i], steps[target]] = [steps[target], steps[i]];
           selected = step;
           render('row');
           message(`Moved ${spec.label} to step ${target + 1}.`);
@@ -213,25 +325,24 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
       reorder(-1, 'up');
       reorder(1, 'down');
       const remove = part<HTMLButtonElement>('remove');
-      remove.disabled = !fits(before, steps, i + 1);
       remove.setAttribute('aria-label', `Remove step ${i + 1}`);
-      remove.title = remove.disabled ? 'Later steps need this output type. Remove them first.' : 'Remove step';
+      remove.title = 'Remove step';
       remove.onclick = () => {
         steps.splice(i, 1);
         selected = steps[Math.min(i, steps.length - 1)];
         render('row');
-        message(`Removed ${spec.label}.`);
+        message(`Removed ${spec.label}. Undo brings it back.`);
       };
       list.append(row);
     });
-    finalType = input;
+    finalType = checks.at(-1)?.after ?? startingType;
     el('end').hidden = !steps.length;
     el('output').textContent = typeLabel(finalType);
-    el('summary').textContent = steps.length
-      ? `${steps.length} ${steps.length === 1 ? 'step' : 'steps'} · ${typeLabel(startingType)} → ${typeLabel(finalType)}`
-      : 'No steps yet';
-    renderEditor(inputs);
+    summarize();
+    renderEditor();
     updateNext();
+    commit();
+    changed();
     if (focus) {
       const row = selected ? list.children[steps.indexOf(selected)] : undefined;
       const target = focus === 'row' ? row?.querySelector<HTMLElement>('[data-select]')
@@ -240,7 +351,7 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
     }
   }
 
-  function renderEditor(inputs: string[]) {
+  function renderEditor() {
     const i = selected ? steps.indexOf(selected) : -1;
     el('step-editor').hidden = i < 0;
     el('step-empty').hidden = i >= 0;
@@ -251,34 +362,33 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
     if (i < 0) return;
     const step = steps[i];
     const spec = actions[step.action];
-    const before = inputs[i];
+    const { before } = checks[i];
     const module = modules.get(spec.module)!;
-    const preservesSuffix = (candidate: Step) => fits(outputType(before, candidate), steps, i + 1);
     el('step-editor').style.setProperty('--module-color', `var(--c-${spec.module})`);
     el('step-icon').replaceChildren(module.content.cloneNode(true));
     el('step-heading').textContent = `Step ${i + 1} · ${module.dataset.title}`;
-    const describe = () => { el('step-route').textContent = `${typeLabel(before)} → ${typeLabel(outputType(before, step))}`; };
+    const describe = () => {
+      const { after, problem: issue, note } = checks[i];
+      el('step-route').textContent = `${typeLabel(before)} → ${typeLabel(after)}`;
+      el('step-note').hidden = !note;
+      el('step-note').textContent = note ?? '';
+      const error = el('step-error');
+      error.hidden = !issue;
+      error.textContent = issue ?? '';
+    };
     describe();
     el('scope').textContent = spec.batch ? 'Once, on all files together' : 'Separately on each file';
     const where = el('where');
-    where.textContent = spec.cloud ? 'Cloud · asks before each upload' : 'On your device';
+    where.textContent = spec.cloud ? 'Cloud · EU, asks before the run' : 'On your device';
     where.classList.toggle('is-cloud', !!spec.cloud);
-    el('dependency').hidden = fits(before, steps, i + 1);
 
     edit.setAttribute('aria-label', `Action for step ${i + 1}`);
-    const replacements = new Map<ActionId, Step>();
-    for (const id of choicesFor(before)) {
-      const first = id === step.action ? step : newStep(id);
-      const candidates = [first, ...(actions[id].field?.options ?? []).map(value => ({ action: id, value }))];
-      const valid = candidates.find(preservesSuffix);
-      if (valid) replacements.set(id, valid);
-    }
-    fillActions(edit, [...replacements.keys()]);
+    const fitting = choicesFor(before);
+    const ids = fitting.includes(step.action) ? fitting : [step.action, ...fitting];
+    fillActions(edit, ids, Object.keys(actions).filter(id => !ids.includes(id)));
     edit.value = step.action;
     edit.onchange = () => {
-      const replacement = replacements.get(edit.value);
-      if (!replacement) { edit.value = step.action; return; }
-      steps[i] = selected = replacement;
+      steps[i] = selected = newStep(edit.value);
       render('edit');
       message(`Updated step ${i + 1}.`);
     };
@@ -292,7 +402,6 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
       const sections = new Map<string, HTMLOptGroupElement>();
       options?.forEach(value => {
         const option = new Option(value, value);
-        option.disabled = !preservesSuffix({ ...step, value });
         if (step.action !== 'checkType') { control.add(option); return; }
         const family = inputGroups.find(g => g.formats.some(f => f.label === value));
         const section = family?.label ?? 'Categories';
@@ -309,32 +418,37 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
       if (max !== undefined) control.max = String(max);
     } else { control.type = 'text'; control.maxLength = 4096; }
     control.required = true;
-    const restricted = control instanceof HTMLSelectElement && [...control.options].some(o => o.disabled);
-    if (help || restricted) {
+    const passes = ['convert', 'audioConvert', 'audioCloud'].includes(step.action) ? 'Files that already have this format pass through unchanged.' : '';
+    if (help || passes) {
       hint.hidden = false;
-      hint.textContent = [help, restricted ? 'Some formats are unavailable because later steps need this output.' : ''].filter(Boolean).join(' ');
-      control.setAttribute('aria-describedby', hint.id);
+      hint.textContent = [help, passes].filter(Boolean).join(' ');
+      control.setAttribute('aria-describedby', `${hint.id} workflow-step-error`);
     }
     control.value = String(step.value ?? initial);
     const update = () => {
       const value = control instanceof HTMLInputElement && control.type === 'number' ? control.valueAsNumber : control.value;
-      if (!preservesSuffix({ ...step, value })) {
-        control.value = String(step.value ?? initial);
-        message('Later steps need the current output format.');
-        return;
-      }
       const changedType = outputType(before, { ...step, value }) !== outputType(before, step);
       step.value = value;
       if (changedType || control instanceof HTMLSelectElement) {
         render('setting');
-        message(changedType ? `Step ${i + 1} now outputs ${typeLabel(outputType(before, step))}.` : '');
+        if (changedType) message(`Step ${i + 1} now outputs ${typeLabel(outputType(before, step))}.`);
         return;
       }
-      query(list.children[i], 'action-title').textContent = title(step);
+      // Typing updates the row in place so the caret stays put; the change is recorded on commit.
+      checks = check(startingType, steps);
+      const row = list.children[i];
+      query(row, 'action-title').textContent = title(step);
+      row.toggleAttribute('data-error', !!checks[i].problem);
+      row.toggleAttribute('data-noop', !!checks[i].note);
+      query(row, 'note-text').hidden = !checks[i].note;
+      query(row, 'error-text').hidden = !checks[i].problem;
+      query(row, 'error-message').textContent = checks[i].problem ?? '';
       describe();
+      summarize();
+      changed();
     };
     if (control instanceof HTMLSelectElement) control.onchange = update;
-    else control.oninput = update;
+    else { control.oninput = update; control.onchange = commit; }
     setting.append(control);
   }
 
@@ -346,44 +460,41 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
   search.onkeydown = e => {
     if (e.key === 'Enter') { e.preventDefault(); el<HTMLButtonElement>('add').click(); }
   };
+  name.onchange = commit;
   category.onchange = () => {
-    const chosen = inputGroups.find(g => g.value === category.value);
-    const format = chosen && formatsFor(chosen).find(f => fits(f.value, steps));
-    if (chosen && format) { group = chosen; startingType = format.value; search.value = ''; }
+    group = inputGroups.find(g => g.value === category.value) ?? group;
+    startingType = group.value;
+    search.value = '';
     render(); message('');
   };
   kind.onchange = () => {
-    if (formatsFor(group).some(f => f.value === kind.value) && fits(kind.value, steps)) {
-      startingType = kind.value;
-      search.value = '';
-    }
+    if (formatsFor(group).some(f => f.value === kind.value)) startingType = kind.value;
+    search.value = '';
     render(); message('');
   };
   el('add').onclick = () => {
-    if (steps.length >= 100 || !choicesFor(finalType).includes(next.value)) return;
+    if (steps.length >= 100 || !actions[next.value]) return;
     selected = newStep(next.value);
     steps.push(selected);
     search.value = '';
     render();
-    showPanel('step', false);
     next.focus();
     message(`Added step ${steps.length}: ${actions[selected.action].label}.`);
   };
   const open = (r: Recipe) => {
     name.value = r.name;
-    group = inputGroups.find(g => g.value === r.input) ?? inputGroups.find(g => g.formats.some(f => f.value === r.input))!;
+    group = groupOf(r.input);
     startingType = r.input;
     search.value = '';
     steps = r.steps;
     selected = steps[0];
+    setView('edit');
     render();
-    showPanel('step', false);
   };
   el('new').onclick = () => {
-    if (steps.length && !confirm('Start a new workflow? Unsaved changes to this one are lost.')) return;
     open({ version: 1, name: '', input: inputGroups[0].value, steps: [] });
     name.focus();
-    message('Started a new workflow.');
+    message('Started a new workflow. Undo brings back the previous one.');
   };
 
   const attempt = (fn: () => void) => {
@@ -403,9 +514,9 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
         menu.hidePopover();
         const text = localStorage.getItem(libraryPrefix + n);
         if (text === null) throw new Error('This workflow is no longer saved.');
-        const r = parseRecipe(JSON.parse(text));
+        const r = parseRecipe(JSON.parse(text), { draft: true });
         open(r);
-        message(`Opened “${r.name}”.`);
+        notify(`Opened “${r.name}”.`);
       });
       const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'wf-ib', title: 'Delete' });
       remove.setAttribute('aria-label', `Delete ${n}`);
@@ -432,37 +543,85 @@ export function setupBuilder(): { recipe(): Recipe; setBusy(b: boolean): void; s
     menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
     menu.querySelector<HTMLElement>('button')?.focus();
   });
-  el('save').onclick = () => attempt(() => {
-    const r = recipe();
-    localStorage.setItem(libraryPrefix + r.name, JSON.stringify(r));
-    message(`Saved “${r.name}” in this browser. Saving again with the same name updates it.`);
-  });
-  el('export').onclick = () => attempt(() => {
-    const r = recipe();
-    downloadBlob(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }), `${cleanStem(r.name, 'workflow')}.json`);
-    message(`Exported “${r.name}”. Files aren’t included.`);
-  });
+  const problemCount = () => steps.length ? checks.filter(c => c.problem).length : 1;
+  el('save').onclick = async () => {
+    if (reading || !(await confirmProblems('Save'))) return;
+    attempt(() => {
+      const r = draft();
+      localStorage.setItem(libraryPrefix + r.name, JSON.stringify(r));
+      notify(problemCount() ? `Saved “${r.name}” with problems. Fix them before running.` : `Saved “${r.name}” in this browser.`, !!problemCount());
+    });
+  };
+  el('export').onclick = async () => {
+    if (reading || !(await confirmProblems('Export'))) return;
+    attempt(() => {
+      const r = draft();
+      const file = `${cleanStem(r.name, 'workflow')}.json`;
+      downloadBlob(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }), file);
+      notify(problemCount() ? `Downloaded ${file} with problems.` : `Downloaded ${file}. Files aren’t included.`, !!problemCount());
+    });
+  };
   el('import').onclick = () => { menu.hidePopover(); importer.click(); };
-  importer.onchange = async () => {
-    const file = importer.files?.[0];
-    importer.value = '';
-    if (!file) return;
+  async function importFile(file: File): Promise<boolean> {
     reading = true;
     lock();
     try {
       if (file.size > 1024 * 1024) throw new Error('Choose a workflow JSON file no larger than 1 MiB.');
-      const r = parseRecipe(JSON.parse(await file.text()));
+      const r = parseRecipe(JSON.parse(await file.text()), { draft: true });
       open(r);
-      message(`Imported “${r.name}”. Choose Save to keep it in this browser.`);
+      notify(`Imported “${r.name}”. Choose Save to keep it in this browser.`);
+      return true;
     } catch (e) {
       if (e instanceof SyntaxError) message('This file is not valid JSON. Choose a workflow exported from Workflows.');
       else report(e);
+      return false;
     } finally { reading = false; lock(); }
+  }
+  importer.onchange = () => {
+    const file = importer.files?.[0];
+    importer.value = '';
+    if (file) void importFile(file);
   };
+
+  // Workflow files handed over by the hub (a drop on the start page, or the text editor's "Open in Workflows").
+  const handoff = el<HTMLInputElement>('workflow-file');
+  const banner = el('handoff');
+  let handed: File | undefined;
+  const embedded = window !== parent;
+  el('handoff-close').onclick = () => { banner.hidden = true; handed = undefined; name.focus(); };
+  el('handoff-open').onclick = () => {
+    if (!handed) return;
+    parent.postMessage({ type: 'tools:send', to: 'text', file: handed }, location.origin);
+    banner.hidden = true;
+    handed = undefined;
+  };
+  handoff.onchange = async () => {
+    const file = handoff.files?.[0];
+    handoff.value = '';
+    if (!file || !(await importFile(file))) return;
+    handed = file;
+    el('handoff-text').textContent = `Opened ${file.name} as a workflow.`;
+    el<HTMLButtonElement>('handoff-open').hidden = !embedded;
+    banner.hidden = false;
+  };
+  const pending = sessionStorage.getItem('tools:workflow-handoff');
+  if (pending) {
+    sessionStorage.removeItem('tools:workflow-handoff');
+    try {
+      const { name: fileName, text } = JSON.parse(pending) as { name: string; text: string };
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], fileName, { type: 'application/json' }));
+      handoff.files = dt.files;
+      handoff.dispatchEvent(new Event('change'));
+    } catch { message('The workflow from the text editor could not be opened.'); }
+  }
+  setView('edit');
   render();
   return {
     recipe,
+    problem,
     setBusy(b) { busy = b; lock(); },
-    showPanel,
+    view: () => view,
+    setView,
   };
 }

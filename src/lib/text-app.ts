@@ -375,6 +375,7 @@ export function initTextApp(): void {
       jsonState.replaceChildren(icon(state === 'invalid' ? 'warning' : 'check'), { valid: 'Valid JSON', invalid: 'Invalid JSON', unknown: 'Check JSON', empty: 'Empty' }[state]);
       jsonState.title = state === 'invalid' ? `Go to the error: ${it.json!.message}` : 'Validate JSON';
       $('[data-json-size]').textContent = formatBytes(it.size);
+      checkWorkflow(it);
     } else if (!PANELS.includes(it.type!)) {
       let words = 0;
       for (const _ of it.text!.matchAll(/\S+/g)) words++;
@@ -382,6 +383,27 @@ export function initTextApp(): void {
       $('[data-count-lines]').textContent = lineCount.toLocaleString();
       $('[data-count-chars]').textContent = it.text!.length.toLocaleString();
     }
+  }
+
+  // ---- Workflow files: a JSON document that Workflows can open gets a button to open it there ----
+  const workflowHint = $('[data-workflow-hint]');
+  const workflowChecks = new WeakMap<Item, { text: string; ok: boolean }>();
+  function checkWorkflow(it: Item) {
+    const text = it.text!;
+    const known = workflowChecks.get(it);
+    if (known?.text === text) return void (workflowHint.hidden = !known.ok);
+    workflowHint.hidden = true;
+    if (text.length > MB || !text.includes('"steps"')) return void workflowChecks.set(it, { text, ok: false });
+    // Lazy: the workflow catalog only loads for JSON that looks like a workflow.
+    void import('./workflow').then(({ parseRecipe }) => {
+      let ok = false;
+      try {
+        parseRecipe(JSON.parse(text), { draft: true });
+        ok = true;
+      } catch { /* not a workflow */ }
+      workflowChecks.set(it, { text, ok });
+      if (cur() === it && it.text === text) workflowHint.hidden = !ok;
+    });
   }
 
   // ---- Highlighting (overlay) and Markdown preview; both modules load on first need ----
@@ -1142,6 +1164,18 @@ export function initTextApp(): void {
     }
   });
   $('[data-download]').addEventListener('click', download);
+  $<HTMLButtonElement>('[data-open-workflow]').onclick = () => {
+    sync();
+    const it = curText();
+    if (!it) return;
+    const name = /\.json$/i.test(it.name) ? it.name : `${it.name}.json`;
+    if (window !== parent) {
+      parent.postMessage({ type: 'tools:send', to: 'workflows', file: new File([it.text!], name, { type: 'application/json' }) }, location.origin);
+      return;
+    }
+    sessionStorage.setItem('tools:workflow-handoff', JSON.stringify({ name, text: it.text }));
+    location.href = new URL('../workflows/', location.href).href;
+  };
   $<HTMLButtonElement>('[data-json-state]').onclick = () => {
     const it = cur();
     if (it?.json?.line) jumpTo(it.id, it.json.line, it.json.col!);
